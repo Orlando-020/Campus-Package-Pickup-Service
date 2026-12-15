@@ -9,12 +9,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,6 +63,36 @@ class GlobalExceptionHandlerTest {
         assertThat(body.get("data").isNull()).isTrue();
     }
 
+    @Test
+    void malformedJsonShouldReturnBadRequest() throws Exception {
+        MvcResult result = mockMvc.perform(post("/test/body")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{bad json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(body.get("code").asInt()).isEqualTo(400);
+        assertThat(body.get("message").asText()).isEqualTo("请求体格式错误");
+        assertThat(body.has("data")).isTrue();
+        assertThat(body.get("data").isNull()).isTrue();
+    }
+
+    @Test
+    void unsupportedMethodShouldReturnMethodNotAllowed() throws Exception {
+        MvcResult result = mockMvc.perform(get("/test/body"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(body.get("code").asInt()).isEqualTo(405);
+        assertThat(body.get("message").asText()).isEqualTo("请求方法不支持");
+        assertThat(body.has("data")).isTrue();
+        assertThat(body.get("data").isNull()).isTrue();
+    }
+
     @RestController
     static class TestController {
 
@@ -70,6 +104,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/error")
         public Result<Void> error() {
             throw new IllegalStateException("boom");
+        }
+
+        @PostMapping("/test/body")
+        public Result<Map<String, Object>> body(@RequestBody Map<String, Object> body) {
+            return Result.ok(body);
         }
     }
 }

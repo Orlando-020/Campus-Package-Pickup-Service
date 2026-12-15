@@ -48,6 +48,7 @@ class MapperXmlTest {
             assertThat(configuration.hasStatement(namespace + ".selectList")).isTrue();
             assertThat(configuration.hasStatement(namespace + ".count")).isTrue();
         }
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.SysUserMapper.selectByUsername")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.updateForGrab")).isTrue();
         assertThat(configuration.getMapperRegistry().hasMapper(OrderTaskMapper.class)).isTrue();
     }

@@ -23,6 +23,11 @@ public interface SysUserMapper {
     SysUser selectById(@Param("id") Long id);
 
     /**
+     * 按登录账号查询用户，用于登录和注册时的用户名唯一性校验。
+     */
+    SysUser selectByUsername(@Param("username") String username);
+
+    /**
      * 按主键动态更新非空字段。
      */
     int updateById(SysUser user);

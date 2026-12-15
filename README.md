@@ -2,7 +2,7 @@
 
 前后端分离的校园跑腿代取平台课程项目。后端使用 Spring Boot + MyBatis + MySQL，前端使用 Vue 3 + Vite + Element Plus。
 
-> 当前处于**基础设施阶段**：已完成前后端工程骨架、数据库初始化脚本、统一响应/分页/异常处理、跨域配置、订单状态枚举、实体与 MyBatis Mapper（含基础 CRUD 和抢单乐观锁），以及系统接口设计清单；登录、下单、接单等业务代码将在后续迭代中实现。
+> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施，以及**用户认证与权限模块**（JWT 签发与校验、登录拦截器、`@RequireRole` 角色校验、注册/登录/个人信息/跑腿员申请接口）；订单、评价、管理员审核、统计等业务模块将在后续迭代中实现。
 
 ## 技术栈
 
@@ -36,6 +36,9 @@ campus-runner/
 │       ├── main/
 │       │   ├── java/com/campus/runner/
 │       │   │   ├── CampusRunnerApplication.java
+│       │   │   ├── annotation/
+│       │   │   │   ├── RequireRole.java
+│       │   │   │   └── package-info.java
 │       │   │   ├── common/
 │       │   │   │   ├── BizException.java
 │       │   │   │   ├── GlobalExceptionHandler.java
@@ -45,10 +48,16 @@ campus-runner/
 │       │   │   │   └── package-info.java
 │       │   │   ├── config/
 │       │   │   │   ├── CorsConfig.java
+│       │   │   │   ├── PasswordEncoderConfig.java
+│       │   │   │   ├── WebMvcConfig.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── controller/
+│       │   │   │   ├── UserController.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── dto/
+│       │   │   │   ├── LoginRequest.java
+│       │   │   │   ├── ProfileUpdateRequest.java
+│       │   │   │   ├── RegisterRequest.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── entity/
 │       │   │   │   ├── OrderTask.java
@@ -60,6 +69,9 @@ campus-runner/
 │       │   │   ├── enums/
 │       │   │   │   ├── OrderStatus.java
 │       │   │   │   └── package-info.java
+│       │   │   ├── interceptor/
+│       │   │   │   ├── JwtInterceptor.java
+│       │   │   │   └── package-info.java
 │       │   │   ├── mapper/
 │       │   │   │   ├── OrderTaskMapper.java
 │       │   │   │   ├── OrderTrackMapper.java
@@ -69,9 +81,16 @@ campus-runner/
 │       │   │   │   └── package-info.java
 │       │   │   ├── service/
 │       │   │   │   ├── impl/
+│       │   │   │   │   ├── UserServiceImpl.java
 │       │   │   │   │   └── package-info.java
+│       │   │   │   ├── UserService.java
+│       │   │   │   └── package-info.java
+│       │   │   ├── util/
+│       │   │   │   ├── JwtUtil.java
 │       │   │   │   └── package-info.java
 │       │   │   └── vo/
+│       │   │       ├── LoginVO.java
+│       │   │       ├── UserVO.java
 │       │   │       └── package-info.java
 │       │   └── resources/
 │       │       ├── application.yml
@@ -90,8 +109,12 @@ campus-runner/
 │               │   └── ResultTest.java
 │               ├── enums/
 │               │   └── OrderStatusTest.java
-│               └── mapper/
-│                   └── MapperXmlTest.java
+│               ├── interceptor/
+│               │   └── JwtInterceptorTest.java
+│               ├── mapper/
+│               │   └── MapperXmlTest.java
+│               └── util/
+│                   └── JwtUtilTest.java
 ├── frontend/
 │   ├── .gitignore
 │   ├── index.html
@@ -128,18 +151,21 @@ campus-runner/
 | --- | --- |
 | `backend/pom.xml` | Maven 工程配置：Spring Boot、Java 21、MyBatis、MySQL、Lombok、JJWT、BCrypt、commons-lang3 |
 | `backend/src/main/java/com/campus/runner/CampusRunnerApplication.java` | Spring Boot 启动类，通过 `@MapperScan` 扫描 `com.campus.runner.mapper` |
+| `backend/.../annotation/` | 自定义注解：`@RequireRole` 角色权限注解 |
 | `backend/.../common/` | 通用组件：`Result<T>` 统一响应、`ResultCode` 响应码、`PageResult<T>` 分页结果、`BizException` 业务异常、`GlobalExceptionHandler` 全局异常处理 |
-| `backend/.../config/` | Spring 配置类：跨域配置 `CorsConfig`；拦截器、JWT 配置属性等后续补充 |
-| `backend/.../controller/` | 控制层：REST 接口入口（后续补充） |
-| `backend/.../service/`、`service/impl/` | 业务层接口与实现（后续补充） |
-| `backend/.../mapper/` | 5 个 MyBatis Mapper 接口（`@Mapper`），包含基础 CRUD、`count` 和抢单乐观锁方法 |
+| `backend/.../config/` | Spring 配置：跨域 `CorsConfig`、JWT 拦截器注册 `WebMvcConfig`、BCrypt 密码编码器 `PasswordEncoderConfig` |
+| `backend/.../controller/` | 控制层：当前包含用户认证接口 `UserController` |
+| `backend/.../service/`、`service/impl/` | 业务层接口与实现：当前包含 `UserService` / `UserServiceImpl` |
+| `backend/.../mapper/` | 5 个 MyBatis Mapper 接口（`@Mapper`），包含基础 CRUD、`count`、抢单乐观锁以及 `SysUserMapper.selectByUsername` |
 | `backend/.../entity/` | 5 张表对应的实体类（`SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，Lombok `@Data`） |
 | `backend/.../enums/` | 订单状态枚举 `OrderStatus` 及 `canTransfer(from, to)` 合法流转判断 |
-| `backend/.../dto/` | 请求参数对象（后续补充） |
-| `backend/.../vo/` | 返回给前端的视图对象（后续补充） |
+| `backend/.../interceptor/` | `JwtInterceptor`：JWT 登录校验、request attribute 注入与 `@RequireRole` 角色校验 |
+| `backend/.../util/` | `JwtUtil`：JWT 签发、解析、userId / role 提取 |
+| `backend/.../dto/` | 请求参数对象：`RegisterRequest`、`LoginRequest`、`ProfileUpdateRequest` |
+| `backend/.../vo/` | 返回给前端的视图对象：`UserVO`、`LoginVO`（不包含密码） |
 | `backend/src/main/resources/application.yml` | 端口、数据源（默认 `campus_runner`，root/123456）、MyBatis、JWT（secret 与 expire=86400000）配置 |
-| `backend/src/main/resources/mapper/` | 5 个 Mapper XML：基础 CRUD SQL 与订单抢单乐观锁 SQL |
-| `backend/src/test/` | 后端单元测试：统一响应、分页、业务异常、全局异常处理、订单状态流转、Mapper XML 解析 |
+| `backend/src/main/resources/mapper/` | 5 个 Mapper XML：基础 CRUD SQL、订单抢单乐观锁 SQL 及按用户名查询 SQL |
+| `backend/src/test/` | 后端单元测试：统一响应、分页、业务异常、全局异常处理、订单状态流转、JWT 工具、登录拦截器与角色权限、Mapper XML 解析 |
 | `frontend/` | Vue 3 + Vite 前端工程 |
 | `frontend/src/main.js` | 前端入口，注册 Pinia、Vue Router、Element Plus（中文语言包） |
 | `frontend/src/App.vue` | 根组件，仅承载 `<router-view />` |
@@ -154,7 +180,7 @@ campus-runner/
 | `sql/init.sql` | 数据库初始化脚本：创建 `campus_runner`、5 张业务表、索引、外键、CHECK 约束和预置数据 |
 | `.gitignore` | 忽略 `backend/target/`、`frontend/node_modules/`、`frontend/dist/`、日志、IDE 目录、环境变量文件和本地缓存 |
 
-`controller`、`dto`、`service`、`vo` 等尚未实现业务代码的包通过 `package-info.java` 保留目录并说明职责。
+`package-info.java` 用于说明各包职责；用户认证模块之外的业务代码仍会在后续迭代中补充。
 
 ## 环境要求
 
@@ -263,7 +289,7 @@ cd frontend && npm install element-plus axios vue-router pinia echarts
 1. 前端页面通过 `src/api/request.js` 中的 Axios 实例发请求，`baseURL` 为 `/api`。
 2. 开发环境由 `vite.config.js` 将 `/api/**` 转发到 `http://localhost:8080`。
 3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见“统一响应格式”）。
-4. 当前后端已具备统一响应、全局异常处理、跨域配置、实体与 Mapper 基础设施，但尚未实现认证与业务接口；登录、JWT 生成与校验等会在后续步骤接入。
+4. 当前后端已实现用户认证与权限模块（`/api/user/**`）以及统一响应、全局异常处理、跨域配置。调用受保护接口时需携带 `Authorization: Bearer <token>`：无 token、非法或过期 token 返回 401，角色不满足 `@RequireRole` 返回 403；任务类型、订单、评价、管理员、统计等接口仍待后续实现。
 
 ## 数据库设计
 
@@ -406,12 +432,18 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 | 统一响应 | `common/Result.java` | `code`、`message`、`data`，提供 `ok()` / `fail()` 系列静态方法 |
 | 分页结果 | `common/PageResult.java` | `total`、`list`、`pageNum`、`pageSize` |
 | 业务异常 | `common/BizException.java` | 运行时异常，携带 `code` 和 `message`；`new BizException("...")` 默认使用 400 |
-| 全局异常处理 | `common/GlobalExceptionHandler.java` | `@RestControllerAdvice`，捕获 `BizException` 与 `Exception`，统一返回 `Result.fail(...)` 并设置对应 HTTP 状态码 |
+| 全局异常处理 | `common/GlobalExceptionHandler.java` | `@RestControllerAdvice`，捕获 `BizException`、请求体解析异常、请求方法不支持异常与 `Exception`，统一返回 `Result.fail(...)` 并设置对应 HTTP 状态码 |
 | 跨域配置 | `config/CorsConfig.java` | 放行 `http://localhost:5173`，允许 GET/POST/PUT/PATCH/DELETE/OPTIONS 与任意请求头 |
+| 密码编码器 | `config/PasswordEncoderConfig.java` | 注册 `BCryptPasswordEncoder` Bean，用于注册加密与登录密码比对 |
+| JWT 工具 | `util/JwtUtil.java` | HS256 签发与校验 JWT；提供 `generateToken(userId, role)`、`parseToken`、`getUserIdFromToken`、`getRoleFromToken` |
+| 登录拦截器 | `interceptor/JwtInterceptor.java` | 拦截 `/api/**`；读取 `Authorization: Bearer <token>`，失败返回 401 Result；成功写入 `userId`、`role` request attribute；校验 `@RequireRole`，越权返回 403 Result |
+| 拦截器注册 | `config/WebMvcConfig.java` | 注册 `JwtInterceptor`：`addPathPatterns("/api/**")`，放行 `/api/user/login`、`/api/user/register` |
+| 权限注解 | `annotation/RequireRole.java` | 可标注在 Controller 类或方法上，声明允许访问的角色列表；方法上的注解优先于类上的注解 |
+| 用户认证模块 | `controller/UserController.java`、`service/UserService.java`、`service/impl/UserServiceImpl.java` | 注册、登录、当前用户信息、跑腿员申请、个人资料修改；DTO/VO 见 `dto/`、`vo/` |
 | 订单状态枚举 | `enums/OrderStatus.java` | 6 个状态与 `canTransfer(from, to)` 合法流转判断 |
 | 实体类 | `entity/*.java` | `SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，均使用 Lombok `@Data` |
-| Mapper 接口 | `mapper/*.java` | 5 个 `@Mapper` 接口，均含 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count` |
-| Mapper XML | `resources/mapper/*.xml` | 与 5 个接口一一对应的基础 CRUD SQL；`OrderTaskMapper` 额外提供抢单乐观锁 SQL |
+| Mapper 接口 | `mapper/*.java` | 5 个 `@Mapper` 接口，均含 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count`；`SysUserMapper` 额外提供 `selectByUsername` |
+| Mapper XML | `resources/mapper/*.xml` | 与 5 个接口一一对应的基础 CRUD SQL；`SysUserMapper` 含按用户名查询 SQL，`OrderTaskMapper` 含抢单乐观锁 SQL |
 
 ### 实体、Mapper 与表对应关系
 
@@ -457,6 +489,58 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 
 `OrderStatus.canTransfer(from, to)` 对上述规则返回 `true`，其余组合（包括参数为 `null`、`DELIVERING → CANCELLED`、`DONE → CANCELLED`）返回 `false`。因此管理员取消订单只能取消 `PENDING` 或 `ACCEPTED` 状态的订单。
 
+### 用户认证与权限实现
+
+#### 登录认证流程
+
+1. `POST /api/user/register` 注册账号；密码使用 `BCryptPasswordEncoder.encode` 后存入 `sys_user.password`，任何响应都不返回密码。
+2. `POST /api/user/login` 按用户名查询用户，用 `BCryptPasswordEncoder.matches` 比对明文密码，并校验 `status=1`；成功后由 `JwtUtil.generateToken(userId, role)` 签发 JWT（HS256，载荷包含 `userId`、`role`，有效期取 `jwt.expire=86400000` 毫秒）。
+3. 后续请求在请求头携带 `Authorization: Bearer <token>`。
+4. `JwtInterceptor.preHandle` 读取并解析令牌：缺失、格式错误、签名错误或过期时，设置 HTTP 401 并直接写出 `Result.fail(401, message)`；校验成功后把 `userId`、`role` 写入 request attribute。
+5. Controller 通过 `@RequestAttribute("userId")` 获取当前用户，不需要重复解析 token。
+6. `OPTIONS` 预检请求不携带 `Authorization`，拦截器直接放行，保证前后端分离开发时的 CORS 预检可用。
+
+#### 注册与跑腿员申请规则
+
+- 注册时 `role` 可省略，省略时默认 `USER`；只允许 `USER` 或 `RUNNER`（忽略大小写后归一化）。传 `ADMIN` 或其他值统一返回 400：`role 仅允许 USER 或 RUNNER，禁止注册 ADMIN`。
+- 用户名必须唯一：先通过 `SysUserMapper.selectByUsername` 校验，数据库 `uk_sys_user_username` 唯一索引兜底；重复时返回 409。
+- 注册为 `USER` 时 `cert_status=0`；注册为 `RUNNER` 时直接视为已完成认证（`cert_status=2`），与种子账号 `runner01` 和“跑腿员均为已认证”的约定保持一致。若需要严格审核，可改为只允许注册 `USER`，或在注册为 `RUNNER` 时置为待审核。
+- `POST /api/user/runner/apply` 仅允许 `USER` 调用（方法上有 `@RequireRole({"USER"})`），把 `cert_status` 从 `0` 或 `3` 置为 `1`（待审核）；审核中（`1`）重复提交返回 409，`RUNNER`/`ADMIN` 调用由拦截器返回 403。
+- `PUT /api/user/profile` 只允许修改 `nickname`、`phone`、`avatar` 三个字段；DTO 不包含 `role`、`status`、`password`，因此即使请求体携带这些字段也不会被修改。
+- 需要登录的接口若账号已被禁用（`status=0`），Service 层会再次校验状态并返回 403；登录接口同样拒绝禁用账号。
+
+#### `@RequireRole` 的实现方式
+
+`RequireRole` 注解定义在 `annotation/RequireRole.java`：
+
+```java
+@Target({ElementType.TYPE, ElementType.METHOD})
+@Retention(RetentionPolicy.RUNTIME)
+public @interface RequireRole {
+    String[] value();
+}
+```
+
+使用示例：
+
+```java
+@PostMapping("/runner/apply")
+@RequireRole({"USER"})
+public Result<UserVO> applyRunner(@RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId) {
+    return Result.ok(userService.applyRunner(userId));
+}
+```
+
+校验逻辑放在 `JwtInterceptor` 中（而不是额外的 AOP 切面）：
+
+1. JWT 解析成功后，从令牌中取出当前角色；拦截器运行的 `handler` 实际上是 `HandlerMethod`。
+2. 先通过 `AnnotatedElementUtils.findMergedAnnotation(handlerMethod.getMethod(), RequireRole.class)` 读取方法上的注解；如果方法上没有，再读取 Controller 类上的 `@RequireRole`。因此方法级注解优先于类级注解，也支持类级统一限制（例如以后给 AdminController 整个类标注 `@RequireRole({"ADMIN"})`）。
+3. 若当前角色不在注解的 `value()` 数组中，就设置 HTTP 403、Content-Type 为 JSON，并写出 `Result.fail(403, "没有操作权限")`，返回 `false` 终止请求。
+4. 若没有 `@RequireRole` 注解，只要 JWT 有效即允许访问；若未登录，仍先返回 401。
+5. 选择拦截器而不是 AOP 的原因是：JWT 解析和角色校验都在同一个 `preHandle` 中完成，不需要额外引入 `spring-boot-starter-aop`；同时 `HandlerMethod` 能直接拿到方法/类注解，逻辑简单且便于测试。后续如果角色校验逻辑变复杂（如需要查询数据库中的最新角色或权限），可以平滑迁移到 AOP 或 Spring Security。
+
+`JwtInterceptorTest` 已覆盖：缺失/非法/过期 token 返回 401、合法 token 写入 request attribute、方法级与类级 `@RequireRole` 放行/拒绝（403）。
+
 ## 统一响应格式
 
 后端所有接口统一返回 `com.campus.runner.common.Result<T>`，JSON 固定包含 `code`、`message`、`data` 三个字段：
@@ -481,13 +565,14 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 | --- | --- | --- |
 | `200` | 操作成功 | 请求正常处理完成 |
 | `400` | 请求参数错误 | 参数缺失、格式错误或业务校验失败 |
-| `401` | 未登录 | 缺少、无效或已过期的 JWT |
-| `403` | 无操作权限 | 已登录但角色或数据归属不满足要求 |
+| `401` | 未登录 | 缺少、无效或已过期的 JWT（由 `JwtInterceptor` 返回） |
+| `403` | 无操作权限 | 已登录但角色、账号状态或数据归属不满足要求（由 `JwtInterceptor` 或 Service 返回） |
 | `404` | 资源不存在 | 订单、用户等资源不存在 |
+| `405` | 请求方法不支持 | 例如用 GET 请求只支持 POST 的登录接口 |
 | `409` | 数据状态冲突 | 例如订单已被接单、状态不允许当前操作 |
 | `500` | 服务器内部错误 | 未预期的服务端异常 |
 
-约定：HTTP 状态码与响应体中的 `code` 保持一致。`GlobalExceptionHandler` 已实现统一异常处理：`BizException` 转换为 `Result.fail(code, message)`，未预期异常转换为 `Result.fail(ResultCode.INTERNAL_ERROR)`，并设置对应的 HTTP 状态码。
+约定：HTTP 状态码与响应体中的 `code` 保持一致。`GlobalExceptionHandler` 已实现统一异常处理：`BizException` 转换为 `Result.fail(code, message)`，请求体解析失败返回 400，请求方法不支持返回 405，未预期异常转换为 `Result.fail(ResultCode.INTERNAL_ERROR)`；拦截器产生的 401 与 403 也直接写出相同结构的 `Result`。
 
 ### 工厂方法与使用示例
 
@@ -503,7 +588,7 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 - `Result.fail(ResultCode, message)`：使用预定义状态码和自定义提示信息
 
 ```java
-// 用法示意（业务代码将在后续步骤接入）
+// 用法示意
 Result<Long> published = Result.ok(1001L);
 Result<Void> notFound = Result.fail(ResultCode.NOT_FOUND);
 throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
@@ -520,7 +605,6 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
   "data": {
     "token": "<jwt-token>",
     "tokenType": "Bearer",
-    "expiresIn": 86400,
     "user": {
       "id": 2,
       "username": "student",
@@ -564,22 +648,22 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 ## 系统接口设计清单
 
-> 本节是系统接口设计约定与清单，是后续业务开发的实现依据。当前阶段已生成实体与 Mapper 基础 CRUD，但尚未实现对应的 Controller / Service 业务流程；实现时如需调整字段或规则，会同步更新本节。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
+> 本节是系统接口设计与实现清单。**认证与用户模块（`/api/user/**`）已实现**：注册、登录、当前用户信息、修改资料、跑腿员认证申请；任务类型、订单、评价、管理员、统计模块目前仍为设计稿，将在后续迭代中实现。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
 
 ### 通用约定
 
 - **Base URL**：`http://localhost:8080/api`
 - **数据格式**：请求体和响应体均为 `application/json; charset=UTF-8`。
 - **分页参数**：所有分页查询使用 `pageNum`（默认 1）和 `pageSize`（默认 10，最大 100）；返回 `data` 为 PageResult 结构，字段为 `total`、`list`、`pageNum`、`pageSize`。
-- **鉴权方式**：需要登录的接口在请求头携带 `Authorization: Bearer <token>`；公开接口为注册、登录、查询任务类型。
+- **鉴权方式**：公开接口只有 `/api/user/login`、`/api/user/register`；其余 `/api/**` 接口都需要登录，并在请求头携带 `Authorization: Bearer <token>`。`JwtInterceptor` 对缺失、非法或过期的 token 返回 401，`@RequireRole` 越权返回 403。
 - **角色**：
-  - `USER` 普通用户：可发布订单、确认完成、评价跑腿员，也可申请成为跑腿员；
-  - `RUNNER` 跑腿员：已通过认证的跑腿员，除可发布订单外，还可以浏览待接单订单、接单、确认取件、评价发布者；
-  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消 `PENDING` 或 `ACCEPTED` 状态的订单、查看统计数据，不参与发布、接单和评价。
-- **认证状态**：`cert_status` 为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。只有 `role=RUNNER` 且 `cert_status=2` 且 `status=1` 的用户才能接单。
+  - `USER` 普通用户：可发布订单、确认完成、评价跑腿员，也可通过 `/api/user/runner/apply` 申请成为跑腿员；
+  - `RUNNER` 跑腿员：已通过认证的跑腿员；可在注册时直接选择 `RUNNER`，也可由 `USER` 申请并经管理员审核后升级；可发布订单、浏览待接单订单、接单、确认取件、评价发布者；
+  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消 `PENDING` 或 `ACCEPTED` 状态的订单、查看统计数据，不参与发布、接单和评价；管理员只能由已有管理员维护，注册接口禁止创建。
+- **认证状态**：`cert_status` 为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。注册为 `USER` 时默认为 `0`；注册为 `RUNNER` 时直接视为已认证（`2`）；`USER` 提交跑腿员申请后变为 `1`。只有 `role=RUNNER` 且 `cert_status=2` 且 `status=1` 的账号才能接单。
 - **订单可见性**：`PENDING` 订单对发布者、已认证跑腿员和管理员可见；进入 `ACCEPTED` 及之后的状态，仅发布者、当前接单跑腿员和管理员可见。已登录用户可以查看用户收到的评价。
 - **时间与金额**：时间格式统一为 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai）；赏金单位为元，最多两位小数。
-- **权限列说明**：“登录”表示任意已登录用户；括号内为额外校验（角色、认证状态、订单归属等）；“管理员”表示需要 `ADMIN` 角色。
+- **权限列说明**：“登录”表示任意已登录用户；括号内为额外校验（角色、认证状态、订单归属等）；“管理员”表示需要 `ADMIN` 角色（后续接口会使用 `@RequireRole({"ADMIN"})`）。
 
 ### 枚举与数据字典
 
@@ -615,33 +699,32 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 7. 管理员可以启用/禁用用户、审核跑腿员认证、查看全部订单、取消 `PENDING` 或 `ACCEPTED` 状态的订单；管理员不能禁用自己的账号；被禁用的用户不能登录和发起新操作，历史数据保留。
 8. 待审核（`cert_status=1`）的用户不能再提交认证申请；被驳回（`cert_status=3`）的普通用户可以重新申请；审核通过后角色变为 `RUNNER`，`cert_status=2`。
 
-### 1. 认证与用户
+### 1. 认证与用户（已实现）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/auth/register` | 公开 | 注册普通用户；`role` 固定为 `USER`，`cert_status=0` | Body：`username`、`password`、`nickname`、`phone` | 用户摘要：`id`、`username`、`nickname`、`role`、`certStatus` |
-| POST | `/api/auth/login` | 公开 | 登录并签发 JWT；被禁用的账号拒绝登录 | Body：`username`、`password` | `token`、`tokenType`（固定 `Bearer`）、`expiresIn`（秒）、`user` |
-| GET | `/api/users/me` | 登录 | 查询当前用户资料 | 无 | `id`、`username`、`nickname`、`phone`、`avatar`、`role`、`certStatus`、`creditScore`、`status`、`createTime` |
-| PUT | `/api/users/me` | 登录 | 修改个人资料 | Body：`nickname`、`phone`、`avatar` | 更新后的用户资料 |
-| PUT | `/api/users/me/password` | 登录 | 修改登录密码 | Body：`oldPassword`、`newPassword` | `null` |
+| POST | `/api/user/register` | 公开 | 注册账号；`role` 仅允许 `USER` 或 `RUNNER`，缺省为 `USER`，传 `ADMIN` 返回 400；用户名重复返回 409 | Body：`username`、`password`、`nickname`、`phone`、`role` | 用户 `UserVO`（不返回密码） |
+| POST | `/api/user/login` | 公开 | 校验用户名、BCrypt 密码与账号状态，签发 JWT；用户名/密码错误返回 401，账号禁用返回 403 | Body：`username`、`password` | `token`、`tokenType`（固定 `Bearer`）、`user`（`UserVO`） |
+| GET | `/api/user/info` | 登录 | 查询当前登录用户信息（`userId` 来自拦截器写入的 request attribute） | 无 | 当前用户 `UserVO` |
+| PUT | `/api/user/profile` | 登录 | 修改昵称、手机号、头像；只更新请求中非 `null` 的字段 | Body：`nickname`、`phone`、`avatar`（至少提供一项） | 更新后的用户 `UserVO` |
+| POST | `/api/user/runner/apply` | 登录（`@RequireRole({"USER"})`） | 普通用户申请成为跑腿员：`cert_status` 由 0 或 3 置为 1（待审核）；审核中重复申请返回 409，非 `USER` 返回 403 | 无 | 更新后的用户 `UserVO` |
 
-说明：JWT 为无状态令牌，退出登录由前端清除本地令牌；当前设计不提供服务端登出接口。密码只保存 BCrypt 密文，任何接口都不返回密码字段。
+`UserVO` 字段：`id`、`username`、`nickname`、`phone`、`avatar`、`role`、`certStatus`、`creditScore`、`status`、`createTime`；任何接口都不返回 `password`。
 
-### 2. 跑腿员认证
+说明：
+
+- 注册为 `USER` 时 `cert_status=0`；注册为 `RUNNER` 时直接视为已认证（`cert_status=2`）。`USER` 提交跑腿员申请后角色保持 `USER`、`cert_status=1`，管理员审核通过后升级为 `RUNNER`、`cert_status=2`（管理员审核接口属于管理员模块，当前为设计稿）。
+- 注册接口的 `role` 缺省为 `USER`；传 `ADMIN` 或其他值统一返回 400（`role 仅允许 USER 或 RUNNER，禁止注册 ADMIN`）。
+- 密码只保存 BCrypt 密文；`PUT /api/user/profile` 的 DTO 不包含 `role`、`status`、`password`，不能被用于提权。
+- JWT 为无状态令牌，退出登录由前端清除本地令牌；当前不提供服务端登出/刷新接口。
+
+### 2. 任务类型（设计稿）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/runner/apply` | 登录（`USER`，`cert_status` 为 0 或 3） | 提交跑腿员认证申请，`cert_status` 变为 1（待审核） | 无 | `null` |
+| GET | `/api/task-types` | 登录 | 查询任务类型列表，按 `sort_order` 升序 | 无 | 数组：`id`、`name`、`icon`、`sortOrder` |
 
-说明：管理员通过 `/api/admin/users?certStatus=1` 查询待审核用户，通过 `PATCH /api/admin/users/{id}/cert-status` 审核。审核通过时 `role` 改为 `RUNNER`、`cert_status=2`；驳回时 `cert_status=3`、角色仍为 `USER`。
-
-### 3. 任务类型
-
-| 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
-| --- | --- | --- | --- | --- | --- |
-| GET | `/api/task-types` | 公开 | 查询任务类型列表，按 `sort_order` 升序 | 无 | 数组：`id`、`name`、`icon`、`sortOrder` |
-
-### 4. 跑腿订单
+### 3. 跑腿订单（设计稿）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
@@ -677,7 +760,7 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 - **关键词搜索**：`keyword` 对 `pickup_addr`、`delivery_addr`、`remark` 做模糊匹配。
 - 接单的乐观锁由服务端使用数据库中的 `version` 完成，客户端调用接单接口时不需要传 `version`；订单摘要和详情会返回 `version`，便于前端展示与后续扩展。
 
-### 5. 评价
+### 4. 评价（设计稿）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
@@ -692,7 +775,7 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 - 订单为 `DONE` 时，发布者和跑腿员分别可以提交一次评价；当同一订单下的两条评价（两个不同评价人）都存在时，服务端在同一事务中把订单状态改为 `REVIEWED`，并写入一条 `DONE → REVIEWED` 的系统轨迹。
 - 评价提交后不支持修改或删除；同一评价人对同一订单重复提交由唯一索引 `uk_review_order_reviewer` 和业务校验共同拦截，返回 `409`。
 
-### 6. 管理员
+### 5. 管理员（设计稿）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
@@ -704,7 +787,7 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 说明：审核通过时把 `role` 设为 `RUNNER`、`cert_status` 设为 `2`；驳回时 `cert_status` 设为 `3`，角色保持 `USER`。管理员取消订单、审核认证时同样需要保持数据一致性（必要时写入轨迹/更新状态）。
 
-### 7. 数据统计（ECharts 图表数据）
+### 6. 数据统计（设计稿，ECharts 图表数据）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
@@ -723,35 +806,35 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 | 模块 | 接口数量 | 公开接口 | 登录接口 | 管理员接口 |
 | --- | --- | --- | --- | --- |
-| 认证与用户 | 5 | 2 | 3 | 0 |
-| 跑腿员认证 | 1 | 0 | 1 | 0 |
-| 任务类型 | 1 | 1 | 0 | 0 |
+| 认证与用户（已实现） | 5 | 2 | 3 | 0 |
+| 任务类型 | 1 | 0 | 1 | 0 |
 | 跑腿订单 | 11 | 0 | 11 | 0 |
 | 评价 | 3 | 0 | 3 | 0 |
 | 管理员 | 5 | 0 | 0 | 5 |
 | 数据统计 | 3 | 0 | 0 | 3 |
-| **合计** | **29** | **3** | **18** | **8** |
+| **合计** | **28** | **2** | **18** | **8** |
 
 ## 当前骨架范围与后续计划
 
 已包含：
 
 - 后端 Maven 工程、依赖配置、启动类与 `application.yml`（数据源、MyBatis、JWT 配置）；
-- 通用基础设施：`Result`（`ok`/`fail`）、`ResultCode`、`PageResult`、`BizException`、`GlobalExceptionHandler`；
-- 跨域配置 `CorsConfig` 和订单状态枚举 `OrderStatus`（合法流转由 `canTransfer` 判定）；
-- 5 个实体类、5 个 Mapper 接口与 5 个 XML：基础 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count`，以及 `OrderTaskMapper.updateForGrab` 抢单乐观锁；
+- 通用基础设施：`Result`（`ok`/`fail`）、`ResultCode`、`PageResult`、`BizException`、`GlobalExceptionHandler`（含请求体解析失败 400、请求方法不支持 405）；
+- 配置与权限组件：`CorsConfig`、`PasswordEncoderConfig`（`BCryptPasswordEncoder` Bean）、`WebMvcConfig`、`JwtUtil`、`JwtInterceptor`、`@RequireRole`、`OrderStatus`；
+- 用户认证与权限模块：`UserController`（`/api/user/register`、`/api/user/login`、`/api/user/info`、`/api/user/profile`、`/api/user/runner/apply`）、`UserService` / `UserServiceImpl`、注册/登录/资料修改 DTO、`UserVO` / `LoginVO`；密码 BCrypt 加密、注册用户名唯一校验、登录校验账号状态、JWT 登录拦截、`@RequireRole` 角色校验；
+- 5 个实体类、5 个 Mapper 接口与 5 个 XML：基础 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count`，`SysUserMapper.selectByUsername`，以及 `OrderTaskMapper.updateForGrab` 抢单乐观锁；
 - 数据库初始化脚本 `sql/init.sql`：5 张表、主键、唯一键、外键、CHECK 约束、订单 `status` 与 `create_time` 索引，以及 3 个演示账号和 6 条任务类型数据；
 - 前端 Vite + Vue 3 工程、Element Plus / Pinia / Vue Router / Axios / ECharts 依赖、Pinia/Router/Element Plus 入口接入、Axios 实例与 `/api` 代理；
-- 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、Mapper XML 解析，共 16 个用例）；
-- 本 README 中的数据库设计说明、后端基础设施说明、统一响应规范和系统接口设计清单。
+- 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML 解析，共 28 个用例）；
+- 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、统一响应规范和系统接口设计与实现清单。
 
 尚未包含（后续迭代）：
 
-- JWT 工具类、JWT 拦截器/过滤器、登录注册、BCrypt 密码校验、角色与认证状态权限拦截（`application.yml` 中已预留 `jwt.secret` 和 `jwt.expire`）；
-- DTO、VO、业务 Service、Controller（认证与用户、跑腿员认证、任务类型、订单及状态流转、评价、管理员、统计）；
-- 动态查询条件封装与参数校验（如 Bean Validation）；
-- 与业务接口对应的集成测试和完整测试用例；
+- 管理员接口：用户启用/禁用、跑腿员认证审核、全部订单与统计等；`@RequireRole({"ADMIN"})` 目前只由拦截器单测验证，尚未挂到实际管理员接口；
+- 任务类型、订单、评价、统计对应的 Controller / Service 与完整业务流程（订单状态流转、轨迹写入、抢单、双向评价等）；
+- 参数校验（Bean Validation）、动态查询条件封装、修改密码、登出/刷新令牌、服务端实时角色校验等增强能力；
+- 业务接口的自动化集成测试与更完整的测试用例；
 - 前端业务页面、Pinia 业务 store、API 模块、ECharts 图表页面；
 - 生产部署配置。
 
-建议后续按“JWT 配置属性与工具类 → 认证与用户 → 跑腿员认证、任务类型 → 订单与乐观锁状态流转 → 评价 → 管理员与统计 → 前端页面联调”的顺序推进。
+建议后续按“管理员审核与用户管理 → 任务类型 → 订单发布/抢单/状态流转 → 评价 → 统计 → 前端页面联调”的顺序推进。

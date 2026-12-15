@@ -42,6 +42,14 @@
         WHERE id = #{id}
     </select>
 
+    <select id="selectByUsername" resultType="SysUser">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM sys_user
+        WHERE username = #{username}
+        LIMIT 1
+    </select>
+
     <update id="updateById" parameterType="SysUser">
         UPDATE sys_user
         <set>
