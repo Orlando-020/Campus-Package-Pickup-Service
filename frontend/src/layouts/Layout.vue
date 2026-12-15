@@ -14,9 +14,6 @@ const profileVisible = ref(false)
 const applying = ref(false)
 
 const activeMenu = computed(() => {
-  if (route.path.startsWith('/admin')) {
-    return '/admin/stats'
-  }
   if (route.path.startsWith('/order/')) {
     return '/my'
   }
@@ -110,7 +107,7 @@ function handleCommand(command) {
             <el-icon><List /></el-icon>
             <span>我的订单</span>
           </el-menu-item>
-          <el-menu-item v-if="userStore.isAdmin" index="/admin/stats">
+          <el-menu-item v-if="userStore.isAdmin" index="/admin/dashboard">
             <el-icon><DataAnalysis /></el-icon>
             <span>管理后台</span>
           </el-menu-item>

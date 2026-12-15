@@ -83,10 +83,10 @@ public class OrderController {
     }
 
     /**
-     * 接单大厅：仅 PENDING、排除自己发布的订单，支持 task_type_id 筛选与 reward/time 排序。
+     * 接单大厅：所有登录用户可浏览（仅 PENDING、排除自己发布的订单），
+     * 支持 task_type_id 筛选与 reward/time 排序；抢单仍要求已认证跑腿员。
      */
     @GetMapping("/hall")
-    @RequireRole({"RUNNER"})
     public Result<PageResult<OrderListVO>> hall(
             @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
             @RequestParam(value = "task_type_id", required = false) Long taskTypeId,

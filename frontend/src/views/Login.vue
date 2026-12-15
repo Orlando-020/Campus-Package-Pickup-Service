@@ -44,7 +44,7 @@ async function handleLogin() {
     })
     ElMessage.success('登录成功')
     // 登录成功后按角色跳转：管理员进入管理后台，其余角色进入任务大厅
-    await router.replace(userStore.role === 'ADMIN' ? '/admin/stats' : '/hall')
+    await router.replace(userStore.role === 'ADMIN' ? '/admin/dashboard' : '/hall')
   } catch {
     // request.js 已统一展示错误提示
   } finally {

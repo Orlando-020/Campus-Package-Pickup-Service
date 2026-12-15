@@ -1,9 +1,10 @@
 import { createApp } from 'vue'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { createPinia } from 'pinia'
-// ElMessage 在 request.js 中显式引入，这里补充它依赖的样式；
+// ElMessage / ElMessageBox 在代码中显式引入，这里补充它们依赖的样式；
 // 其余 Element Plus 组件样式由 vite.config.js 中的按需引入插件自动加载。
 import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
 import './style.css'
 import App from './App.vue'
 import router from './router'

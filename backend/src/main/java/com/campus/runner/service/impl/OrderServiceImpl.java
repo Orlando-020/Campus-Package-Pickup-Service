@@ -37,6 +37,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>写操作均在事务中完成，并遵守以下约束：
  * <ul>
+ *     <li>接单大厅对所有登录用户开放，但列表排除自己发布的订单；抢单、开始配送仅限已认证跑腿员；</li>
  *     <li>发布、取消、确认只能由发布方操作；开始配送只能由当前接单跑腿员操作；</li>
  *     <li>抢单使用 {@link OrderTaskMapper#updateForGrab(Long, Long, Integer)} 乐观锁；</li>
  *     <li>状态变更前通过 {@link OrderStatus#canTransfer(OrderStatus, OrderStatus)} 校验，
@@ -198,7 +199,8 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public PageResult<OrderListVO> hall(Long userId, Long taskTypeId, String sortBy, String sortOrder,
                                         int pageNum, int pageSize) {
-        requireCertifiedRunner(userId);
+        // 所有登录用户都可以浏览大厅，抢单权限在 grab 方法中单独校验
+        requireActiveUser(userId);
         int offset = resolveOffset(pageNum, pageSize);
         String sortField = normalizeSortBy(sortBy);
         String sortDirection = normalizeSortOrder(sortOrder);

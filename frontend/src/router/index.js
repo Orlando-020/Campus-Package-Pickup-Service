@@ -44,34 +44,36 @@ const routes = [
         component: () => import('@/views/MyOrders.vue'),
         meta: { title: '我的订单' },
       },
+    ],
+  },
+  {
+    path: '/admin',
+    component: () => import('@/layouts/AdminLayout.vue'),
+    redirect: '/admin/dashboard',
+    meta: { title: '管理后台', requiresAdmin: true },
+    children: [
       {
-        path: 'admin',
-        name: 'Admin',
-        redirect: '/admin/stats',
-        meta: { title: '管理后台', requiresAdmin: true },
+        path: 'dashboard',
+        name: 'AdminDashboard',
+        component: () => import('@/views/admin/Dashboard.vue'),
+        meta: { title: '数据看板', requiresAdmin: true },
       },
       {
-        path: 'admin/stats',
-        name: 'AdminStats',
-        component: () => import('@/views/admin/AdminStats.vue'),
-        meta: { title: '数据统计', requiresAdmin: true },
-      },
-      {
-        path: 'admin/users',
+        path: 'users',
         name: 'AdminUsers',
-        component: () => import('@/views/admin/AdminUsers.vue'),
+        component: () => import('@/views/admin/UserManage.vue'),
         meta: { title: '用户管理', requiresAdmin: true },
       },
       {
-        path: 'admin/runner-audit',
+        path: 'runner-audit',
         name: 'AdminRunnerAudit',
-        component: () => import('@/views/admin/AdminRunnerAudit.vue'),
+        component: () => import('@/views/admin/RunnerAudit.vue'),
         meta: { title: '跑腿员审核', requiresAdmin: true },
       },
       {
-        path: 'admin/orders',
+        path: 'orders',
         name: 'AdminOrders',
-        component: () => import('@/views/admin/AdminOrders.vue'),
+        component: () => import('@/views/admin/OrderOverview.vue'),
         meta: { title: '订单总览', requiresAdmin: true },
       },
     ],
@@ -98,7 +100,7 @@ router.beforeEach((to) => {
 
   // 已登录用户访问登录/注册页时，按角色回到对应首页
   if (to.meta.public) {
-    return userStore.role === 'ADMIN' ? '/admin/stats' : '/hall'
+    return userStore.role === 'ADMIN' ? '/admin/dashboard' : '/hall'
   }
 
   const isAdminRoute =
