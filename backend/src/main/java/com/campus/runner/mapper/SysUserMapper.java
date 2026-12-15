@@ -23,6 +23,11 @@ public interface SysUserMapper {
     SysUser selectById(@Param("id") Long id);
 
     /**
+     * 按主键查询用户并加行锁（SELECT ... FOR UPDATE），用于管理员调整状态、角色和审核认证。
+     */
+    SysUser selectByIdForUpdate(@Param("id") Long id);
+
+    /**
      * 按登录账号查询用户，用于登录和注册时的用户名唯一性校验。
      */
     SysUser selectByUsername(@Param("username") String username);
@@ -36,6 +41,24 @@ public interface SysUserMapper {
      * 原子增减用户信用分，最低保持为 0；delta 为 score - 3。
      */
     int addCreditScore(@Param("id") Long id, @Param("delta") int delta);
+
+    /**
+     * 管理员用户分页查询：可按角色精确筛选、按用户名关键字模糊筛选，按 id 倒序。
+     */
+    List<SysUser> selectAdminUserList(@Param("role") String role,
+                                      @Param("username") String username,
+                                      @Param("offset") int offset,
+                                      @Param("limit") int limit);
+
+    /**
+     * 统计管理员用户列表符合条件的总数。
+     */
+    long countAdminUserList(@Param("role") String role, @Param("username") String username);
+
+    /**
+     * 查询待审核跑腿员（cert_status=1），按更新时间、id 升序。
+     */
+    List<SysUser> selectPendingRunners();
 
     /**
      * 分页查询用户列表，按 id 倒序。

@@ -2,7 +2,7 @@
 
 前后端分离的校园跑腿代取平台课程项目。后端使用 Spring Boot + MyBatis + MySQL，前端使用 Vue 3 + Vite + Element Plus。
 
-> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施、**用户认证与权限模块**，以及**跑腿核心业务**（任务类型、订单发布/大厅/抢单/配送/确认/取消、订单轨迹、双向评价与信用分）；管理员审核/用户管理、统计和前端业务页面将在后续迭代中实现。
+> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施、**用户认证与权限模块**、**跑腿核心业务**（任务类型、订单发布/大厅/抢单/配送/确认/取消、订单轨迹、双向评价与信用分），以及**管理员模块**（用户管理、跑腿员审核、全平台订单总览和数据统计）；前端业务页面将在后续迭代中实现。
 
 ## 技术栈
 
@@ -53,8 +53,12 @@ campus-runner/
 │       │   │   │   ├── WebMvcConfig.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── controller/
+│       │   │   │   ├── AdminOrderController.java
+│       │   │   │   ├── AdminUserController.java
 │       │   │   │   ├── OrderController.java
 │       │   │   │   ├── ReviewController.java
+│       │   │   │   ├── RunnerAuditController.java
+│       │   │   │   ├── StatsController.java
 │       │   │   │   ├── TaskTypeController.java
 │       │   │   │   ├── UserController.java
 │       │   │   │   └── package-info.java
@@ -65,6 +69,9 @@ campus-runner/
 │       │   │   │   ├── ProfileUpdateRequest.java
 │       │   │   │   ├── RegisterRequest.java
 │       │   │   │   ├── ReviewCreateRequest.java
+│       │   │   │   ├── RunnerAuditRequest.java
+│       │   │   │   ├── UserRoleRequest.java
+│       │   │   │   ├── UserStatusRequest.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── entity/
 │       │   │   │   ├── OrderTask.java
@@ -83,20 +90,29 @@ campus-runner/
 │       │   │   │   ├── OrderTaskMapper.java
 │       │   │   │   ├── OrderTrackMapper.java
 │       │   │   │   ├── ReviewMapper.java
+│       │   │   │   ├── StatsMapper.java
 │       │   │   │   ├── SysUserMapper.java
 │       │   │   │   ├── TaskTypeMapper.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── service/
 │       │   │   │   ├── impl/
+│       │   │   │   │   ├── AdminOrderServiceImpl.java
+│       │   │   │   │   ├── AdminUserServiceImpl.java
 │       │   │   │   │   ├── OrderServiceImpl.java
 │       │   │   │   │   ├── OrderTrackServiceImpl.java
 │       │   │   │   │   ├── ReviewServiceImpl.java
+│       │   │   │   │   ├── RunnerAuditServiceImpl.java
+│       │   │   │   │   ├── StatsServiceImpl.java
 │       │   │   │   │   ├── TaskTypeServiceImpl.java
 │       │   │   │   │   ├── UserServiceImpl.java
 │       │   │   │   │   └── package-info.java
+│       │   │   │   ├── AdminOrderService.java
+│       │   │   │   ├── AdminUserService.java
 │       │   │   │   ├── OrderService.java
 │       │   │   │   ├── OrderTrackService.java
 │       │   │   │   ├── ReviewService.java
+│       │   │   │   ├── RunnerAuditService.java
+│       │   │   │   ├── StatsService.java
 │       │   │   │   ├── TaskTypeService.java
 │       │   │   │   ├── UserService.java
 │       │   │   │   └── package-info.java
@@ -104,11 +120,15 @@ campus-runner/
 │       │   │   │   ├── JwtUtil.java
 │       │   │   │   └── package-info.java
 │       │   │   └── vo/
+│       │   │       ├── DailyOrderVO.java
+│       │   │       ├── LoginVO.java
 │       │   │       ├── OrderDetailVO.java
 │       │   │       ├── OrderListVO.java
 │       │   │       ├── OrderTrackVO.java
 │       │   │       ├── ReviewVO.java
-│       │   │       ├── LoginVO.java
+│       │   │       ├── RunnerRankVO.java
+│       │   │       ├── StatsOverviewVO.java
+│       │   │       ├── TaskTypeDistVO.java
 │       │   │       ├── UserVO.java
 │       │   │       └── package-info.java
 │       │   └── resources/
@@ -117,6 +137,7 @@ campus-runner/
 │       │           ├── OrderTaskMapper.xml
 │       │           ├── OrderTrackMapper.xml
 │       │           ├── ReviewMapper.xml
+│       │           ├── StatsMapper.xml
 │       │           ├── SysUserMapper.xml
 │       │           └── TaskTypeMapper.xml
 │       └── test/
@@ -173,17 +194,17 @@ campus-runner/
 | `backend/.../annotation/` | 自定义注解：`@RequireRole` 角色权限注解 |
 | `backend/.../common/` | 通用组件：`Result<T>` 统一响应、`ResultCode` 响应码、`PageResult<T>` 分页结果、`BizException` 业务异常、`GlobalExceptionHandler` 全局异常处理 |
 | `backend/.../config/` | Spring 配置：跨域 `CorsConfig`、JWT 拦截器注册 `WebMvcConfig`、BCrypt 密码编码器 `PasswordEncoderConfig`、Jackson 时间格式 `JacksonConfig` |
-| `backend/.../controller/` | 控制层：`UserController`（认证）、`TaskTypeController`（任务类型）、`OrderController`（订单）、`ReviewController`（评价） |
-| `backend/.../service/`、`service/impl/` | 业务层接口与实现：`UserService`、`TaskTypeService`、`OrderService`、`OrderTrackService`、`ReviewService` 及各自实现类 |
-| `backend/.../mapper/` | 5 个 MyBatis Mapper 接口（`@Mapper`）：基础 CRUD、登录查重、信用分原子更新、大厅/我的订单查询、轨迹与评价查询、抢单乐观锁等 |
+| `backend/.../controller/` | 控制层：`UserController`（认证）、`TaskTypeController`（任务类型）、`OrderController`（订单）、`ReviewController`（评价），以及管理员 `AdminUserController`、`RunnerAuditController`、`AdminOrderController` 和 `StatsController` |
+| `backend/.../service/`、`service/impl/` | 业务层接口与实现：`UserService`、`TaskTypeService`、`OrderService`、`OrderTrackService`、`ReviewService`，以及 `AdminUserService`、`RunnerAuditService`、`AdminOrderService`、`StatsService` 及各自实现类 |
+| `backend/.../mapper/` | 6 个 MyBatis Mapper 接口（`@Mapper`）：5 个实体表 Mapper，以及集中存放聚合查询的 `StatsMapper` |
 | `backend/.../entity/` | 5 张表对应的实体类（`SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，Lombok `@Data`） |
 | `backend/.../enums/` | 订单状态枚举 `OrderStatus` 及 `canTransfer(from, to)` 合法流转判断 |
 | `backend/.../interceptor/` | `JwtInterceptor`：JWT 登录校验、request attribute 注入与 `@RequireRole` 角色校验 |
 | `backend/.../util/` | `JwtUtil`：JWT 签发、解析、userId / role 提取 |
-| `backend/.../dto/` | 请求参数对象：注册/登录/资料修改、发布订单、取消订单、提交评价 |
-| `backend/.../vo/` | 返回给前端的视图对象：`UserVO`、`LoginVO`、`OrderListVO`、`OrderDetailVO`、`OrderTrackVO`、`ReviewVO`（不包含密码） |
+| `backend/.../dto/` | 请求参数对象：注册/登录/资料修改、发布订单、取消订单、提交评价，以及管理员调整用户状态/角色和审核跑腿员认证 |
+| `backend/.../vo/` | 返回给前端的视图对象：`UserVO`、`LoginVO`、订单/轨迹/评价 VO，以及统计 VO（`StatsOverviewVO`、`TaskTypeDistVO`、`DailyOrderVO`、`RunnerRankVO`）；不包含密码 |
 | `backend/src/main/resources/application.yml` | 端口、数据源（默认 `campus_runner`，root/123456）、MyBatis、JWT（secret 与 expire=86400000）配置 |
-| `backend/src/main/resources/mapper/` | 5 个 Mapper XML：基础 CRUD SQL、订单抢单乐观锁 SQL 及按用户名查询 SQL |
+| `backend/src/main/resources/mapper/` | 6 个 Mapper XML：基础 CRUD、订单抢单乐观锁、管理员用户/订单筛选，以及 `StatsMapper.xml` 中的 COUNT / GROUP BY / DATE(create_time) 聚合 SQL |
 | `backend/src/test/` | 后端单元测试：统一响应、分页、业务异常、全局异常处理、订单状态流转、JWT 工具、登录拦截器与角色权限、Mapper XML 解析 |
 | `frontend/` | Vue 3 + Vite 前端工程 |
 | `frontend/src/main.js` | 前端入口，注册 Pinia、Vue Router、Element Plus（中文语言包） |
@@ -274,7 +295,7 @@ mvn clean package
 java -jar target/campus-runner-0.0.1-SNAPSHOT.jar
 ```
 
-后端启动后监听 `http://localhost:8080`。当前已注册 5 个 Mapper，但还没有业务 Controller；启动时 MyBatis 会解析 `resources/mapper` 下的 XML。
+后端启动后监听 `http://localhost:8080`。当前已注册 6 个 Mapper，Controller 覆盖认证、任务类型、订单、评价、管理员用户管理、跑腿员审核、管理员订单总览和数据统计；启动时 MyBatis 会解析 `resources/mapper` 下的 XML。
 
 > 请勿把真实数据库密码、JWT 密钥等敏感信息提交到仓库。部署环境应使用环境变量或外部配置覆盖默认值。
 
@@ -308,7 +329,7 @@ cd frontend && npm install element-plus axios vue-router pinia echarts
 1. 前端页面通过 `src/api/request.js` 中的 Axios 实例发请求，`baseURL` 为 `/api`。
 2. 开发环境由 `vite.config.js` 将 `/api/**` 转发到 `http://localhost:8080`。
 3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见“统一响应格式”）。
-4. 当前后端已实现用户认证与权限模块（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）和评价（`/api/review/**`）。调用受保护接口时需携带 `Authorization: Bearer <token>`：无 token、非法或过期 token 返回 401，角色不满足 `@RequireRole` 返回 403；管理员审核/用户管理、统计等接口仍待后续实现。
+4. 当前后端已实现认证与用户（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）、评价（`/api/review/**`）、管理员用户/审核/订单总览（`/api/admin/user/**`、`/api/admin/runner/**`、`/api/admin/order/**`）和数据统计（`/api/admin/stats/**`）。调用受保护接口时需携带 `Authorization: Bearer <token>`：无 token、非法或过期 token 返回 401，角色不满足 `@RequireRole` 返回 403；管理员接口要求 `ADMIN` 角色。
 
 ## 数据库设计
 
@@ -464,10 +485,14 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 | 订单模块 | `controller/OrderController.java`、`service/OrderService.java`、`service/impl/OrderServiceImpl.java` | 发布、我发布的、取消、确认完成、接单大厅、抢单、开始配送、我接的单、订单详情（含轨迹与可见性校验） |
 | 订单轨迹模块 | `service/OrderTrackService.java`、`service/impl/OrderTrackServiceImpl.java` | 统一封装 `recordTrack(orderId, from, to, desc)`：校验 `OrderStatus.canTransfer`，从当前请求上下文读取操作人并写入 `order_track` |
 | 评价模块 | `controller/ReviewController.java`、`service/ReviewService.java`、`service/impl/ReviewServiceImpl.java` | 提交评价与查看订单双向评价；自动判断评价方向、更新信用分，双方均评价后订单变为 `REVIEWED` |
+| 管理员用户模块 | `controller/AdminUserController.java`、`service/AdminUserService.java`、`service/impl/AdminUserServiceImpl.java` | 用户分页查询（role / username 关键字）、启用/禁用、调整角色；整类 `@RequireRole({"ADMIN"})` |
+| 跑腿员审核模块 | `controller/RunnerAuditController.java`、`service/RunnerAuditService.java`、`service/impl/RunnerAuditServiceImpl.java` | 待审核列表与通过/驳回；通过后 `role=RUNNER`、`cert_status=2`，驳回后 `role=USER`、`cert_status=3` |
+| 管理员订单总览 | `controller/AdminOrderController.java`、`service/AdminOrderService.java`、`service/impl/AdminOrderServiceImpl.java` | 全平台订单分页列表，支持 status 与 create_time 范围筛选 |
+| 数据统计模块 | `controller/StatsController.java`、`service/StatsService.java`、`service/impl/StatsServiceImpl.java`、`mapper/StatsMapper.java`、`mapper/StatsMapper.xml` | 概览、任务类型分布、每日订单量、跑腿员接单排行；聚合 SQL 集中在 `StatsMapper.xml` |
 | 订单状态枚举 | `enums/OrderStatus.java` | 6 个状态与 `canTransfer(from, to)` 合法流转判断 |
 | 实体类 | `entity/*.java` | `SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，均使用 Lombok `@Data` |
-| Mapper 接口 | `mapper/*.java` | 5 个 `@Mapper` 接口：基础 CRUD、登录查重、信用分原子更新、大厅/我的订单查询、轨迹与评价查询、抢单乐观锁等 |
-| Mapper XML | `resources/mapper/*.xml` | 与 5 个接口一一对应的基础 CRUD、动态查询与更新 SQL |
+| Mapper 接口 | `mapper/*.java` | 5 个实体表 `@Mapper` 接口 + `StatsMapper`：基础 CRUD、登录查重、信用分原子更新、大厅/我的订单查询、轨迹与评价查询、抢单乐观锁、管理员筛选与聚合统计 |
+| Mapper XML | `resources/mapper/*.xml` | 与 6 个接口一一对应；包含动态查询与更新 SQL，以及 COUNT / GROUP BY / DATE(create_time) 聚合 SQL |
 
 ### 实体、Mapper 与表对应关系
 
@@ -481,6 +506,7 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 
 说明：
 
+- `StatsMapper` / `StatsMapper.xml` 不对应单独的实体表，专门提供管理端统计的聚合查询；管理员用户列表和对订单总览的查询分别扩展在 `SysUserMapper` 和 `OrderTaskMapper` 中。
 - `insert` 与 `updateById` 使用动态 SQL，只写入/更新非空字段，`create_time`、`update_time` 等由数据库默认值维护；`insert` 通过 `useGeneratedKeys` 回填自增主键。
 - `selectList(@Param("offset") int offset, @Param("limit") int limit)` 使用 `LIMIT #{offset}, #{limit}` 分页，`offset` 从 0 开始；`count()` 为 `PageResult.total` 提供总数。服务层后续按 `offset = (pageNum - 1) * pageSize` 计算偏移量。
 - `OrderTask.status` 和 `OrderTrack.fromStatus/toStatus` 使用 `OrderStatus` 枚举，MyBatis 默认按枚举名称与数据库 `VARCHAR` 列互相映射。
@@ -511,7 +537,7 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 | `REVIEWED` | 无（终态） |
 | `CANCELLED` | 无（终态） |
 
-`OrderStatus.canTransfer(from, to)` 对上述规则返回 `true`，其余组合（包括参数为 `null`、`DELIVERING → CANCELLED`、`DONE → CANCELLED`）返回 `false`。因此管理员取消订单只能取消 `PENDING` 或 `ACCEPTED` 状态的订单。
+`OrderStatus.canTransfer(from, to)` 对上述规则返回 `true`，其余组合（包括参数为 `null`、`DELIVERING → CANCELLED`、`DONE → CANCELLED`）返回 `false`。因此只有 `PENDING` 或 `ACCEPTED` 状态的订单允许取消；当前实现了发布方取消接口，管理员取消接口未在本次范围内实现。
 
 ### 用户认证与权限实现
 
@@ -579,6 +605,15 @@ public Result<UserVO> applyRunner(@RequestAttribute(JwtInterceptor.ATTR_USER_ID)
 - **评价规则**：仅 `DONE` 状态可评价；发布方评价固定为 `USER_TO_RUNNER`，接单方评价固定为 `RUNNER_TO_USER`；同一订单同一评价人只能评价一次（业务校验 + `uk_review_order_reviewer` 唯一索引兜底）；被评价人信用分按 `score - 3` 调整（最低为 0）；当订单存在两条评价（双方均完成）时，订单在同一事务中变为 `REVIEWED` 并写入轨迹。
 - **分页**：接单大厅、我发布的、我接的单均返回 `Result<PageResult<...>>`；`pageNum` 默认 1、`pageSize` 默认 10、最大 100，`offset = (pageNum - 1) * pageSize`。
 - **大厅与详情**：大厅只查 `PENDING` 且排除自己的发布单，支持 `task_type_id` 过滤与 `sortBy=reward|time`、`sortOrder=asc|desc` 排序；列表返回 `OrderListVO`（不含联系方式、备注、轨迹），详情返回 `OrderDetailVO` 且仅发布方、接单方和管理员可见。
+
+### 管理员与统计模块实现说明
+
+- **统一鉴权**：`AdminUserController`、`RunnerAuditController`、`AdminOrderController`、`StatsController` 均在类上标注 `@RequireRole({"ADMIN"})`，由 `JwtInterceptor` 在进入 Controller 前统一校验；无 token 返回 401，非 `ADMIN` 返回 403。
+- **用户管理**：用户列表支持 `role` 精确筛选和 `username` 关键字模糊筛选；状态只接受 0/1，禁止管理员禁用自己；角色只接受 `USER` / `RUNNER` / `ADMIN`，禁止管理员修改自己的 `ADMIN` 角色。调整角色时同步维护认证状态：`RUNNER → cert_status=2`，`USER` / `ADMIN → cert_status=0`。状态与角色变更前通过 `SysUserMapper.selectByIdForUpdate` 加行锁。
+- **跑腿员审核**：待审核列表查询 `cert_status=1`；`pass=true` 时在同一事务中把 `role` 设为 `RUNNER`、`cert_status` 设为 `2`；`pass=false` 时把 `role` 设为 `USER`、`cert_status` 设为 `3`；只有待审核用户可审核，否则返回 409。
+- **管理员订单总览**：支持 `status` 与 `create_time` 范围筛选；`startTime` / `endTime` 支持 `yyyy-MM-dd HH:mm:ss`、ISO-8601 或 `yyyy-MM-dd`，只传日期时 start 取当天 00:00:00、end 取当天 23:59:59；分页返回 `PageResult<OrderListVO>`。
+- **统计口径**：总用户数为全部账号；跑腿员数为 `role=RUNNER AND cert_status=2 AND status=1`；今日订单按数据库当日 `create_time` 统计；完成率为 `(DONE + REVIEWED) / 总订单数`，保留 4 位小数；平台交易额为 `DONE` / `REVIEWED` 订单的 `reward` 合计；任务类型占比以 `task_type` 左连接 `order_task` 统计（包含 0 单类型）；每日订单按 `DATE(create_time)` 分组并由 Service 补齐日期；跑腿员排行按 `runner_id` 分组统计当前 `role=RUNNER` 的接单总量（包含各状态订单）。
+- **JWT 与角色变更**：JWT 中携带签发时的角色，管理员调整角色或审核通过后，用户需要重新登录获取新 token 才能使用新角色权限；旧 token 到期前仍按旧角色解析。
 
 ## 统一响应格式
 
@@ -687,22 +722,24 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 ## 系统接口设计与实现清单
 
-> 本节同时记录已完成接口与后续设计稿。**已实现**：认证与用户（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）、评价（`/api/review/**`）；**设计稿**（尚未实现）：管理员模块与数据统计模块。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
+> 本节记录系统当前已实现的全部接口。认证与用户（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）、评价（`/api/review/**`）、管理端用户/审核/订单（`/api/admin/user/**`、`/api/admin/runner/**`、`/api/admin/order/**`）和数据统计（`/api/admin/stats/**`）均已实现。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
 
 ### 通用约定
 
 - **Base URL**：`http://localhost:8080/api`
 - **数据格式**：请求体和响应体均为 `application/json; charset=UTF-8`。
+- **统一响应格式**：所有接口返回 `{"code": 业务码, "message": 提示信息, "data": 数据}`；HTTP 状态码与业务码一致（200/400/401/403/404/405/409/500）。
 - **鉴权方式**：公开接口只有 `/api/user/login`、`/api/user/register`；其余 `/api/**` 接口都需要登录，并在请求头携带 `Authorization: Bearer <token>`。`JwtInterceptor` 对缺失、非法或过期的 token 返回 401，`@RequireRole` 越权返回 403。
+- **管理员鉴权**：`AdminUserController`、`RunnerAuditController`、`AdminOrderController`、`StatsController` 均在类上标注 `@RequireRole({"ADMIN"})`，这些 Controller 下的所有接口都要求管理员角色。
 - **分页参数**：分页查询使用 `pageNum`（默认 1）和 `pageSize`（默认 10，最大 100）；返回 `data` 为 `PageResult`，字段为 `total`、`list`、`pageNum`、`pageSize`。
 - **时间与金额**：请求和响应中的 `LocalDateTime` 统一为 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai），请求同时兼容 ISO-8601；赏金单位为元，最多两位小数。
 - **角色**：
   - `USER` 普通用户：可发布订单、取消自己发布的 `PENDING`/`ACCEPTED` 订单、确认完成、评价跑腿员，也可通过 `/api/user/runner/apply` 申请成为跑腿员；
   - `RUNNER` 跑腿员：已通过认证；可发布订单，还可访问接单大厅、抢单、开始配送、查看我接的单、评价发布者；
-  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消 `PENDING` / `ACCEPTED` 订单、查看统计数据，不参与发布、接单和评价；管理员只能由已有管理员维护，注册接口禁止创建。
+  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全平台订单与统计数据；不参与发布、接单和评价；管理员只能由已有管理员维护，注册接口禁止创建，也不提供管理员取消订单接口。
 - **认证状态**：`cert_status` 为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。注册为 `USER` 时默认为 `0`；注册为 `RUNNER` 时直接视为已认证（`2`）；`USER` 提交跑腿员申请后变为 `1`。接单相关接口要求 `role=RUNNER` 且 `cert_status=2` 且账号状态正常。
-- **数据归属**：所有写操作都校验“只能操作自己的数据”；订单详情仅发布方、接单方和管理员可见；列表接口只返回当前用户自己的订单（大厅为待接单且排除自己的发布单）。
-- **权限列说明**：“登录”表示任意已登录用户；括号内为额外校验；设计稿中的管理员接口将使用 `@RequireRole({"ADMIN"})`。
+- **数据归属**：用户/订单业务的所有写操作都校验“只能操作自己的数据”；订单详情仅发布方、接单方和管理员可见；列表接口只返回当前用户自己的订单（大厅为待接单且排除自己的发布单）。管理端接口按 `ADMIN` 角色统一鉴权，不按数据归属限制。
+- **权限列说明**：“登录”表示任意已登录用户；括号内为额外校验；“管理员”表示已登录且 token 中角色为 `ADMIN`。
 
 ### 枚举与数据字典
 
@@ -725,20 +762,20 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 - 确认完成：`DELIVERING → DONE`，`PUT /api/order/{id}/confirm`，仅发布方
 - 评价完成：双方都提交评价后 `DONE → REVIEWED`，由评价接口自动完成并写入轨迹
 - 发布方取消：`PENDING → CANCELLED`（无需说明）或 `ACCEPTED → CANCELLED`（必须填写取消说明），`PUT /api/order/{id}/cancel`
-- 管理员取消（设计稿）：`PENDING / ACCEPTED → CANCELLED`，`POST /api/admin/orders/{id}/cancel`
 
 业务规则：
 
 1. `USER` 和 `RUNNER` 都可以发布订单；只有 `role=RUNNER`、`cert_status=2`、`status=1` 的已认证跑腿员可以访问接单大厅、抢单、开始配送和“我接的单”。
-2. 所有写操作都校验数据归属：发布、取消、确认完成只能由订单发布者操作；开始配送只能由当前 `runner_id` 操作；抢单不能抢自己发布的订单；评价只能由发布者和当前接单跑腿员提交；非归属用户返回 403。
+2. 所有用户/订单写操作都校验数据归属：发布、取消、确认完成只能由订单发布者操作；开始配送只能由当前 `runner_id` 操作；抢单不能抢自己发布的订单；评价只能由发布者和当前接单跑腿员提交；非归属用户返回 403。
 3. 接单大厅只返回 `PENDING` 且 `publisher_id != 当前用户` 的订单，支持 `task_type_id` 筛选以及按赏金/时间排序（`sortBy=reward|time`，`sortOrder=asc|desc`，默认按时间倒序）；返回 `PageResult<OrderListVO>`，不包含联系方式和备注。
 4. 抢单调用 `OrderTaskMapper.updateForGrab(id, runnerId, version)`；SQL 条件为 `WHERE id=? AND status='PENDING' AND version=?`，影响行数为 0 时抛出 `BizException(409, "手慢了已被抢")`；成功时写入 `runner_id`、`version+1` 并写入 `PENDING → ACCEPTED` 轨迹。
 5. 取消订单仅在 `PENDING` 或 `ACCEPTED` 状态允许：`PENDING` 由发布方直接取消；`ACCEPTED` 取消必须提供非空说明（请求体 `reason`，也支持查询参数 `?reason=...`），说明会写入轨迹；`DELIVERING`、`DONE`、`REVIEWED`、`CANCELLED` 不可取消。
 6. 订单详情（包含按时间正序的轨迹列表）仅发布方、接单方和管理员可见；列表返回 `OrderListVO`，详情返回 `OrderDetailVO`。
 7. 评价仅在订单为 `DONE` 时允许：发布方评价固定为 `USER_TO_RUNNER`，接单方评价固定为 `RUNNER_TO_USER`；同一订单同一评价人只能评价一次（业务校验 + `uk_review_order_reviewer` 唯一索引兜底）；被评人信用分增加 `score - 3`（最低为 0）；双方均评价后订单变为 `REVIEWED` 并写入“双方评价完成”轨迹。
 8. 取消、确认完成、开始配送、提交评价会在事务内先通过 `SELECT ... FOR UPDATE` 锁定订单行，再进行状态与归属校验；抢单使用乐观锁；所有状态变更与轨迹写入必须在同一事务内完成。
-9. 管理员可以启用/禁用用户、审核跑腿员认证、查看全部订单、取消 `PENDING` / `ACCEPTED` 订单；管理员不能禁用自己的账号；被禁用用户不能登录或发起新操作（设计稿）。
-10. 待审核（`cert_status=1`）的用户不能再次提交认证申请；被驳回（`cert_status=3`）的普通用户可以重新申请；审核通过后角色变为 `RUNNER`、`cert_status=2`（管理员审核接口为设计稿）。
+9. 管理员可以启用/禁用用户、调整用户角色、审核跑腿员认证、查看全平台订单和统计数据；管理员不能禁用自己的账号，也不能修改自己的 `ADMIN` 角色。
+10. 待审核（`cert_status=1`）的用户不能再次提交认证申请；被驳回（`cert_status=3`）的普通用户可以重新申请；审核通过后角色变为 `RUNNER`、`cert_status=2`，驳回后角色为 `USER`、`cert_status=3`。
+11. 管理员调整角色时会同步认证状态：设为 `RUNNER` 时 `cert_status=2`，设为 `USER` 或 `ADMIN` 时 `cert_status=0`。JWT 中携带签发时的角色，角色调整或审核通过后需要重新登录获取新 token 才能使用新角色权限。
 
 ### 1. 认证与用户（已实现）
 
@@ -746,7 +783,7 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 | --- | --- | --- | --- | --- | --- |
 | POST | `/api/user/register` | 公开 | 注册账号；`role` 仅允许 `USER` 或 `RUNNER`，缺省为 `USER`，传 `ADMIN` 返回 400；用户名重复返回 409 | Body：`username`、`password`、`nickname`、`phone`、`role` | 用户 `UserVO`（不返回密码） |
 | POST | `/api/user/login` | 公开 | 校验用户名、BCrypt 密码与账号状态，签发 JWT；用户名/密码错误返回 401，账号禁用返回 403 | Body：`username`、`password` | `token`、`tokenType`（固定 `Bearer`）、`user`（`UserVO`） |
-| GET | `/api/user/info` | 登录 | 查询当前登录用户信息（`userId` 来自拦截器写入的 request attribute） | 无 | 当前用户 `UserVO` |
+| GET | `/api/user/info` | 登录 | 查询当前登录用户信息 | 无 | 当前用户 `UserVO` |
 | PUT | `/api/user/profile` | 登录 | 修改昵称、手机号、头像；只更新请求中非 `null` 的字段 | Body：`nickname`、`phone`、`avatar`（至少提供一项） | 更新后的用户 `UserVO` |
 | POST | `/api/user/runner/apply` | 登录（`@RequireRole({"USER"})`） | 普通用户申请成为跑腿员：`cert_status` 由 0 或 3 置为 1（待审核）；审核中重复申请返回 409，非 `USER` 返回 403 | 无 | 更新后的用户 `UserVO` |
 
@@ -754,10 +791,11 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 说明：
 
-- 注册为 `USER` 时 `cert_status=0`；注册为 `RUNNER` 时直接视为已认证（`cert_status=2`）。`USER` 提交跑腿员申请后角色保持 `USER`、`cert_status=1`，管理员审核通过后升级为 `RUNNER`、`cert_status=2`（管理员审核接口属于管理员模块，当前为设计稿）。
-- 注册接口的 `role` 缺省为 `USER`；传 `ADMIN` 或其他值统一返回 400（`role 仅允许 USER 或 RUNNER，禁止注册 ADMIN`）。
+- 注册为 `USER` 时 `cert_status=0`；注册为 `RUNNER` 时直接视为已认证（`cert_status=2`）。`USER` 提交跑腿员申请后角色保持 `USER`、`cert_status=1`，管理员审核通过后升级为 `RUNNER`、`cert_status=2`（审核接口见“管理员-跑腿员审核”）。
+- 注册接口的 `role` 缺省为 `USER`；传 `ADMIN` 或其他值统一返回 400。
 - 密码只保存 BCrypt 密文；`PUT /api/user/profile` 的 DTO 不包含 `role`、`status`、`password`，不能被用于提权。
 - JWT 为无状态令牌，退出登录由前端清除本地令牌；当前不提供服务端登出/刷新接口。
+- 管理员调整角色或审核通过后，原 token 中仍携带旧角色，新角色权限需要重新登录后生效；旧角色权限在 token 过期前仍按旧角色解析。
 
 ### 2. 任务类型（已实现）
 
@@ -817,32 +855,117 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 - 被评人信用分按 `(score - 3)` 增减：评分 5 加 2 分、评分 3 不变、评分 1 减 2 分，最低保持为 0；通过原子 SQL `GREATEST(0, credit_score + delta)` 更新。
 - 当同一订单存在两条评价（发布方与接单方各一条）时，在同一事务中把订单状态由 `DONE` 改为 `REVIEWED`，并写入一条 `DONE → REVIEWED` 的“双方评价完成”轨迹。
 
-### 5. 管理员（设计稿）
+### 5. 管理员-用户管理（AdminUserController，已实现）
+
+基础路径 `/api/admin/user`，整个 Controller 使用 `@RequireRole({"ADMIN"})`。
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/admin/users` | 管理员 | 用户分页列表 | Query：`pageNum`、`pageSize`、`keyword`、`role`、`status`、`certStatus` | 分页用户摘要（不含密码） |
-| PATCH | `/api/admin/users/{id}/status` | 管理员 | 启用或禁用用户，不能禁用自己 | Path：`id`；Body：`status`（`1` 正常 / `0` 禁用） | 更新后的用户状态 |
-| PATCH | `/api/admin/users/{id}/cert-status` | 管理员 | 审核跑腿员认证（仅 `cert_status=1` 的用户可审核） | Path：`id`；Body：`certStatus`（`2` 通过 / `3` 驳回） | 更新后的用户摘要 |
-| GET | `/api/admin/orders` | 管理员 | 全部订单分页列表 | Query：`pageNum`、`pageSize`、`status`、`taskTypeId`、`keyword` | 分页订单摘要 |
-| POST | `/api/admin/orders/{id}/cancel` | 管理员 | 取消订单（仅 `PENDING` / `ACCEPTED` 可取消，状态变为 `CANCELLED`） | Path：`id` | 更新后的订单摘要 |
+| GET | `/api/admin/user/list` | 管理员 | 用户分页列表；`role` 精确筛选、`username` 关键字模糊筛选，按 `id` 倒序 | Query：`pageNum`、`pageSize`、`role`（可选：`USER` / `RUNNER` / `ADMIN`）、`username`（可选，用户名关键字） | `PageResult<UserVO>` |
+| PUT | `/api/admin/user/{id}/status` | 管理员 | 启用或禁用用户；`status` 只接受 `1` 或 `0`；管理员不能禁用自己 | Path：`id`；Body：`{"status": 1}` | 更新后的 `UserVO` |
+| PUT | `/api/admin/user/{id}/role` | 管理员 | 调整用户角色（`USER` / `RUNNER` / `ADMIN`），并同步认证状态；管理员不能修改自己的 `ADMIN` 角色 | Path：`id`；Body：`{"role": "RUNNER"}` | 更新后的 `UserVO` |
 
-说明：审核通过时把 `role` 设为 `RUNNER`、`cert_status` 设为 `2`；驳回时 `cert_status` 设为 `3`，角色保持 `USER`。这些接口尚未实现；实现时使用 `@RequireRole({"ADMIN"})`，并同样记录轨迹、校验合法状态流转。
+说明：
 
-### 6. 数据统计（设计稿，ECharts 图表数据）
+- 用户分页列表复用 `UserVO`，不返回 `password`；`username` 为 `LIKE '%关键字%'` 匹配；`role` 非法返回 400。
+- 状态更新：`status` 非 0/1 返回 400；用户不存在返回 404；禁用当前登录管理员返回 400；被禁用用户登录返回 403，既有 token 调用需要账号状态校验的接口也返回 403。
+- 角色更新：`role` 非法返回 400；设为 `RUNNER` 时 `cert_status` 同步为 2，设为 `USER` 或 `ADMIN` 时 `cert_status` 同步为 0；修改自己的角色为非 `ADMIN` 返回 400。
+- 状态/角色更新前均通过 `SysUserMapper.selectByIdForUpdate` 加行锁，避免与认证审核并发修改认证状态。
+
+### 6. 管理员-跑腿员审核（RunnerAuditController，已实现）
+
+基础路径 `/api/admin/runner`，整个 Controller 使用 `@RequireRole({"ADMIN"})`。
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/statistics/overview` | 管理员 | 平台概览指标 | 无 | `userCount`、`runnerCount`、`orderCount`、`statusCounts`、`completionRate` |
-| GET | `/api/statistics/orders/trend` | 管理员 | 最近 N 天订单趋势，用于折线图 | Query：`days`（默认 7，范围 1–30） | 数组：`{ date, publishedCount, completedCount }` |
-| GET | `/api/statistics/task-types` | 管理员 | 各任务类型的订单数量，用于饼图 | 无 | 数组：`{ taskTypeId, taskTypeName, count }` |
+| GET | `/api/admin/runner/pending` | 管理员 | 查询待审核跑腿员列表（`cert_status=1`），按 `update_time`、`id` 升序，不分页 | 无 | `List<UserVO>` |
+| PUT | `/api/admin/runner/{id}/cert` | 管理员 | 审核认证：`pass=true` 通过（`role=RUNNER`、`cert_status=2`），`pass=false` 驳回（`role=USER`、`cert_status=3`） | Path：`id`；Body：`{"pass": true}` | 更新后的 `UserVO` |
 
-字段说明：
+说明：
 
-- `statusCounts`：按订单状态计数的对象，键为 6 个订单状态值；没有订单的状态也要返回数量 0。
-- `runnerCount`：已认证且未禁用的跑腿员数量（`role=RUNNER`、`cert_status=2`、`status=1`）。
-- `completionRate`：完成订单数占全部订单数的比例，`(DONE + REVIEWED) / orderCount`，订单数为 0 时返回 0。
-- 趋势数据的 `date` 格式为 `yyyy-MM-dd`；`publishedCount` 为当日新发布订单数，`completedCount` 为当日完成订单数。
+- `pass` 为空返回 400；用户不存在返回 404；用户不是待审核状态返回 409“该用户不在待审核状态”。
+- 审核通过后用户角色变为 `RUNNER`，但旧 token 中角色仍为 `USER`，需要重新登录后才能访问接单相关接口；驳回后用户可重新提交跑腿员申请（`cert_status` 变为 1）。
+
+### 7. 管理员-订单总览（AdminOrderController，已实现）
+
+基础路径 `/api/admin/order`，整个 Controller 使用 `@RequireRole({"ADMIN"})`。
+
+| 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/admin/order/list` | 管理员 | 全平台订单分页列表，支持状态与创建时间范围筛选，按 `create_time`、`id` 倒序 | Query：`pageNum`、`pageSize`、`status`（可选）、`startTime`（可选）、`endTime`（可选） | `PageResult<OrderListVO>` |
+
+说明：
+
+- `startTime` / `endTime` 筛选的是订单的 `create_time`，支持 `yyyy-MM-dd HH:mm:ss`、ISO-8601 和 `yyyy-MM-dd` 三种格式；只传日期时，`startTime` 按当天 00:00:00、`endTime` 按当天 23:59:59 处理。
+- 状态参数非法、时间格式非法、开始时间晚于结束时间均返回 400；分页上限 100。
+- 列表返回订单摘要 `OrderListVO`，不包含联系方式、备注和轨迹；管理员如需详情可调用 `GET /api/order/{id}`（详情可见性校验允许管理员）。
+
+### 8. 数据统计（StatsController，已实现）
+
+基础路径 `/api/admin/stats`，整个 Controller 使用 `@RequireRole({"ADMIN"})`；聚合 SQL 集中在 `mapper/StatsMapper.xml`。
+
+| 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/admin/stats/overview` | 管理员 | 汇总指标：总用户数、跑腿员数、今日订单、待接单数、完成率、平台交易额等 | 无 | `StatsOverviewVO` |
+| GET | `/api/admin/stats/task-type-dist` | 管理员 | 任务类型订单占比（数量），适合饼图 | 无 | `List<TaskTypeDistVO>` |
+| GET | `/api/admin/stats/daily-orders?days=7` | 管理员 | 最近 N 天（含今天）每日订单量，适合折线图 | Query：`days`（默认 7，范围 1–30） | `List<DailyOrderVO>` |
+| GET | `/api/admin/stats/runner-rank?limit=10` | 管理员 | 跑腿员接单量排行，适合柱状图 | Query：`limit`（默认 10，范围 1–100） | `List<RunnerRankVO>` |
+
+返回字段与统计口径：
+
+- **`StatsOverviewVO`**：
+  - `userCount`：全部 `sys_user` 账号数（包含管理员、普通用户和跑腿员）；
+  - `runnerCount`：`role=RUNNER`、`cert_status=2`、`status=1` 的已认证且启用的跑腿员数；
+  - `todayOrderCount`：创建时间在数据库当前日期内的订单数（不限状态）；
+  - `pendingOrderCount`：状态为 `PENDING` 的订单数；
+  - `totalOrderCount`：订单总数；
+  - `completedOrderCount`：状态为 `DONE` 或 `REVIEWED` 的已完成订单数；
+  - `completionRate`：`completedOrderCount / totalOrderCount`，保留 4 位小数（比例值，`0.6667` 表示 66.67%）；订单总数为 0 时为 `0.0000`；
+  - `totalAmount`：状态为 `DONE` 或 `REVIEWED` 的订单 `reward` 合计，保留两位小数；没有已完成订单时为 `0.00`；未支付/待接单/取消订单不计入交易额。
+- **`TaskTypeDistVO`**：`taskTypeId`、`taskTypeName`、`orderCount`；统计所有任务类型（以 `task_type` 左连接 `order_task`，没有订单的类型返回 0），按 `sort_order` 升序。
+- **`DailyOrderVO`**：`date`（`yyyy-MM-dd`）、`orderCount`；范围为 `today - (days - 1)` 到 `today`（含今天），按日期升序，没有订单的日期补 0；非法 `days` 返回 400。
+- **`RunnerRankVO`**：`runnerId`、`runnerNickname`、`orderCount`；按 `order_task.runner_id` 分组统计当前 `role=RUNNER` 的用户接单总量（包含该跑腿员接过的各状态订单），只返回有接单记录且当前仍为跑腿员的用户；按 `orderCount` 倒序、`runnerId` 升序，非法 `limit` 返回 400。
+
+聚合 SQL 摘录（完整 SQL 见 `backend/src/main/resources/mapper/StatsMapper.xml`）：
+
+```sql
+-- 概览：用户/跑腿员子查询 + 今日、待接单、完成数与交易额
+SELECT
+    (SELECT COUNT(*) FROM sys_user) AS user_count,
+    (SELECT COUNT(*) FROM sys_user
+      WHERE role = 'RUNNER' AND cert_status = 2 AND status = 1) AS runner_count,
+    (SELECT COUNT(*) FROM order_task
+      WHERE create_time >= CURDATE()
+        AND create_time < DATE_ADD(CURDATE(), INTERVAL 1 DAY)) AS today_order_count,
+    (SELECT COUNT(*) FROM order_task WHERE status = 'PENDING') AS pending_order_count,
+    (SELECT COUNT(*) FROM order_task) AS total_order_count,
+    (SELECT COUNT(*) FROM order_task WHERE status IN ('DONE', 'REVIEWED')) AS completed_order_count,
+    (SELECT COALESCE(SUM(reward), 0) FROM order_task
+      WHERE status IN ('DONE', 'REVIEWED')) AS total_amount;
+
+-- 任务类型占比
+SELECT t.id AS task_type_id, t.name AS task_type_name, COUNT(o.id) AS order_count
+FROM task_type t
+LEFT JOIN order_task o ON o.task_type_id = t.id
+GROUP BY t.id, t.name, t.sort_order
+ORDER BY t.sort_order ASC, t.id ASC;
+
+-- 每日订单量（Service 补齐没有订单的日期）
+SELECT DATE(create_time) AS `date`, COUNT(*) AS order_count
+FROM order_task
+WHERE create_time >= #{startDate} AND create_time < #{endDateExclusive}
+GROUP BY DATE(create_time)
+ORDER BY DATE(create_time) ASC;
+
+-- 跑腿员接单量排行
+SELECT u.id AS runner_id, u.nickname AS runner_nickname, COUNT(o.id) AS order_count
+FROM order_task o
+INNER JOIN sys_user u ON u.id = o.runner_id
+WHERE u.role = 'RUNNER'
+GROUP BY u.id, u.nickname
+ORDER BY order_count DESC, u.id ASC
+LIMIT #{limit};
+```
 
 ### 接口清单汇总
 
@@ -852,9 +975,11 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 | 任务类型 | 已实现 | 1 | 0 | 1 | 0 |
 | 订单 | 已实现 | 9 | 0 | 9 | 0 |
 | 评价 | 已实现 | 2 | 0 | 2 | 0 |
-| 管理员 | 设计稿 | 5 | 0 | 0 | 5 |
-| 数据统计 | 设计稿 | 3 | 0 | 0 | 3 |
-| **合计** | — | **25** | **2** | **15** | **8** |
+| 管理员-用户管理 | 已实现 | 3 | 0 | 0 | 3 |
+| 管理员-跑腿员审核 | 已实现 | 2 | 0 | 0 | 2 |
+| 管理员-订单总览 | 已实现 | 1 | 0 | 0 | 1 |
+| 数据统计 | 已实现 | 4 | 0 | 0 | 4 |
+| **合计** | — | **27** | **2** | **15** | **10** |
 
 ## 当前骨架范围与后续计划
 
@@ -869,21 +994,27 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
   - `OrderController` / `OrderService` / `OrderServiceImpl`：发布、我发布的、取消、确认完成、接单大厅、抢单（乐观锁）、开始配送、我接的单、订单详情；
   - `OrderTrackService` / `OrderTrackServiceImpl`：统一封装 `recordTrack(orderId, from, to, desc)`，所有状态变更写入 `order_track`；
   - `ReviewController` / `ReviewService` / `ReviewServiceImpl`：双向评价、重复评价防护、信用分调整、双方评价后订单变为 `REVIEWED`；
-  - 对应 DTO / VO：`OrderCreateRequest`、`CancelOrderRequest`、`ReviewCreateRequest`、`OrderListVO`、`OrderDetailVO`、`OrderTrackVO`、`ReviewVO`；
-  - 订单、评价写操作均使用 `@Transactional`，校验数据归属、角色与 `OrderStatus.canTransfer` 合法流转；
-- 5 个实体类、5 个 Mapper 接口与 5 个 XML：基础 CRUD，以及 `SysUserMapper.selectByUsername` / `addCreditScore`、`TaskTypeMapper.selectEnabledList`、`OrderTaskMapper` 的大厅/我的订单/行锁/乐观锁方法、`OrderTrackMapper.selectByOrderId`、`ReviewMapper.selectByOrderId` / `selectByOrderAndReviewer`；
+- 管理员模块：
+  - `AdminUserController` / `AdminUserService` / `AdminUserServiceImpl`：用户分页列表（role、username 关键字）、启用/禁用、调整角色（同步认证状态、防止自我禁用/自我降级）；
+  - `RunnerAuditController` / `RunnerAuditService` / `RunnerAuditServiceImpl`：待审核列表、`pass` 通过/驳回（通过后 `role=RUNNER`、`cert_status=2`）；
+  - `AdminOrderController` / `AdminOrderService` / `AdminOrderServiceImpl`：全平台订单总览（status、startTime/endTime、分页）；
+  - `StatsController` / `StatsService` / `StatsServiceImpl` / `StatsMapper` / `StatsMapper.xml`：概览、任务类型分布、每日订单量、跑腿员排行及对应 COUNT / GROUP BY / DATE(create_time) 聚合 SQL；
+  - 四个管理员 Controller 均使用类级 `@RequireRole({"ADMIN"})`；
+  - 对应 DTO / VO：`OrderCreateRequest`、`CancelOrderRequest`、`ReviewCreateRequest`、`OrderListVO`、`OrderDetailVO`、`OrderTrackVO`、`ReviewVO`、`UserStatusRequest`、`UserRoleRequest`、`RunnerAuditRequest`、`StatsOverviewVO`、`TaskTypeDistVO`、`DailyOrderVO`、`RunnerRankVO`；
+  - 订单、评价、管理员用户/审核写操作均使用 `@Transactional`，校验数据归属、角色与合法状态流转，并对关键更新加行锁；
+- 5 个实体类、5 个实体 Mapper 接口 + `StatsMapper` 共 6 个 Mapper 接口与 6 个 XML：基础 CRUD、`SysUserMapper` 的查重/信用分/管理员查询/待审核查询/行锁、`TaskTypeMapper.selectEnabledList`、`OrderTaskMapper` 的大厅/我的订单/管理员总览/行锁/乐观锁方法、`OrderTrackMapper.selectByOrderId`、`ReviewMapper.selectByOrderId` / `selectByOrderAndReviewer`、`StatsMapper` 的四个聚合查询；
 - 数据库初始化脚本 `sql/init.sql`：5 张表、主键、唯一键、外键、CHECK 约束、订单 `status` 与 `create_time` 索引，以及 3 个演示账号和 6 条任务类型数据；
 - 前端 Vite + Vue 3 工程、Element Plus / Pinia / Vue Router / Axios / ECharts 依赖、Pinia/Router/Element Plus 入口接入、Axios 实例与 `/api` 代理；
-- 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML 解析，共 28 个用例）；
-- 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、订单/轨迹/评价核心实现、统一响应规范和系统接口设计与实现清单。
+- 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML 解析，共 28 个用例；Mapper XML 测试已覆盖管理端新增语句）；
+- 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、订单/轨迹/评价核心实现、管理员与统计实现说明、统一响应规范、接口设计与实现清单及统计聚合 SQL。
 
 尚未包含（后续迭代）：
 
-- 管理员接口：用户启用/禁用、跑腿员认证审核、全部订单、管理员取消订单与数据统计等；`@RequireRole({"ADMIN"})` 目前只由拦截器单测验证，尚未挂到实际管理员接口；
-- 任务类型启用/禁用状态（当前表没有该字段）、管理员维护任务类型；
-- 参数校验（Bean Validation）、登出/刷新令牌、服务端实时角色校验、订单通知/消息推送等增强能力；
+- 管理员取消订单、管理员维护任务类型/演示数据等扩展管理接口；
+- 任务类型启用/禁用状态（当前表没有该字段）；
+- 参数校验（Bean Validation）、登出/刷新令牌、服务端实时角色校验（当前 JWT 角色在重新登录后生效）、订单通知/消息推送等增强能力；
 - 业务接口的自动化集成测试（当前已用临时 MySQL 做端到端验证，但未提交集成测试代码）；
-- 前端业务页面、Pinia 业务 store、API 模块、ECharts 图表页面；
+- 前端业务页面、Pinia 业务 store、API 模块、ECharts 图表页面（后端统计接口已就绪）；
 - 生产部署配置与完整测试用例。
 
-建议后续按“管理员审核与用户管理 → 数据统计 → 前端页面联调 → 自动化集成测试与部署”的顺序推进。
+建议后续按“前端页面联调（含 ECharts 统计图表）→ 管理员取消订单/任务类型维护等扩展 → 自动化集成测试与部署”的顺序推进。

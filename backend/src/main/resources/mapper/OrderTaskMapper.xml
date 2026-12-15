@@ -165,6 +165,36 @@
         </if>
     </select>
 
+    <!-- 管理员订单总览的公共条件：状态 + create_time 范围 -->
+    <sql id="AdminOrderWhere">
+        <where>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+            <if test="startTime != null">
+                AND create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null">
+                AND create_time &lt;= #{endTime}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectAdminOrders" resultType="OrderTask">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_task
+        <include refid="AdminOrderWhere"/>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countAdminOrders" resultType="long">
+        SELECT COUNT(*)
+        FROM order_task
+        <include refid="AdminOrderWhere"/>
+    </select>
+
     <!-- 抢单乐观锁：只有订单仍为 PENDING 且版本号一致时才更新成功；返回 0 表示抢单失败 -->
     <update id="updateForGrab">
         UPDATE order_task

@@ -4,6 +4,7 @@ import com.campus.runner.entity.OrderTask;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -92,6 +93,22 @@ public interface OrderTaskMapper {
      * 统计某个跑腿员接单的订单总数。
      */
     long countByRunner(@Param("runnerId") Long runnerId, @Param("status") String status);
+
+    /**
+     * 管理员全平台订单分页查询：可按状态、创建时间范围筛选，按 create_time、id 倒序。
+     */
+    List<OrderTask> selectAdminOrders(@Param("status") String status,
+                                      @Param("startTime") LocalDateTime startTime,
+                                      @Param("endTime") LocalDateTime endTime,
+                                      @Param("offset") int offset,
+                                      @Param("limit") int limit);
+
+    /**
+     * 统计管理员订单列表符合条件的总数。
+     */
+    long countAdminOrders(@Param("status") String status,
+                          @Param("startTime") LocalDateTime startTime,
+                          @Param("endTime") LocalDateTime endTime);
 
     /**
      * 抢单（乐观锁更新）。

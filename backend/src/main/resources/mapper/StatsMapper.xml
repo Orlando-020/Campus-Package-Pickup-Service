@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.runner.mapper.StatsMapper">
+
+    <!-- 统计 VO 位于 vo 包，不在 entity 类型别名包中，因此 resultType 使用全限定类名 -->
+
+    <!-- 汇总指标：用相关子查询一次返回，完成率由 Service 层根据 completed/total 计算 -->
+    <select id="selectOverview" resultType="com.campus.runner.vo.StatsOverviewVO">
+        SELECT
+            (SELECT COUNT(*) FROM sys_user) AS user_count,
+            (SELECT COUNT(*)
+               FROM sys_user
+              WHERE role = 'RUNNER'
+                AND cert_status = 2
+                AND status = 1) AS runner_count,
+            (SELECT COUNT(*)
+               FROM order_task
+              WHERE create_time &gt;= CURDATE()
+                AND create_time &lt; DATE_ADD(CURDATE(), INTERVAL 1 DAY)) AS today_order_count,
+            (SELECT COUNT(*) FROM order_task WHERE status = 'PENDING') AS pending_order_count,
+            (SELECT COUNT(*) FROM order_task) AS total_order_count,
+            (SELECT COUNT(*) FROM order_task WHERE status IN ('DONE', 'REVIEWED')) AS completed_order_count,
+            (SELECT COALESCE(SUM(reward), 0)
+               FROM order_task
+              WHERE status IN ('DONE', 'REVIEWED')) AS total_amount
+    </select>
+
+    <!-- 任务类型占比：以 task_type 为左表，保证没有订单的类型也返回 0 -->
+    <select id="selectTaskTypeDist" resultType="com.campus.runner.vo.TaskTypeDistVO">
+        SELECT
+            t.id AS task_type_id,
+            t.name AS task_type_name,
+            COUNT(o.id) AS order_count
+        FROM task_type t
+        LEFT JOIN order_task o ON o.task_type_id = t.id
+        GROUP BY t.id, t.name, t.sort_order
+        ORDER BY t.sort_order ASC, t.id ASC
+    </select>
+
+    <!-- 每日订单量：按 DATE(create_time) 分组；Service 层负责补齐没有订单的日期为 0 -->
+    <select id="selectDailyOrderCounts" resultType="com.campus.runner.vo.DailyOrderVO">
+        SELECT
+            DATE(create_time) AS `date`,
+            COUNT(*) AS order_count
+        FROM order_task
+        WHERE create_time &gt;= #{startDate}
+          AND create_time &lt; #{endDateExclusive}
+        GROUP BY DATE(create_time)
+        ORDER BY DATE(create_time) ASC
+    </select>
+
+    <!-- 跑腿员接单量排行：按 runner_id 分组统计，接单量相同时按用户 id 升序 -->
+    <select id="selectRunnerRank" resultType="com.campus.runner.vo.RunnerRankVO">
+        SELECT
+            u.id AS runner_id,
+            u.nickname AS runner_nickname,
+            COUNT(o.id) AS order_count
+        FROM order_task o
+        INNER JOIN sys_user u ON u.id = o.runner_id
+        WHERE u.role = 'RUNNER'
+        GROUP BY u.id, u.nickname
+        ORDER BY order_count DESC, u.id ASC
+        LIMIT #{limit}
+    </select>
+</mapper>

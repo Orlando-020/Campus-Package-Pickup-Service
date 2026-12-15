@@ -42,6 +42,14 @@
         WHERE id = #{id}
     </select>
 
+    <select id="selectByIdForUpdate" resultType="SysUser">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM sys_user
+        WHERE id = #{id}
+        FOR UPDATE
+    </select>
+
     <select id="selectByUsername" resultType="SysUser">
         SELECT
         <include refid="BaseColumnList"/>
@@ -85,5 +93,40 @@
     <select id="count" resultType="long">
         SELECT COUNT(*)
         FROM sys_user
+    </select>
+
+    <!-- 管理员用户分页查询的公共条件 -->
+    <sql id="AdminUserWhere">
+        <where>
+            <if test="role != null">
+                AND role = #{role}
+            </if>
+            <if test="username != null">
+                AND username LIKE CONCAT('%', #{username}, '%')
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectAdminUserList" resultType="SysUser">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM sys_user
+        <include refid="AdminUserWhere"/>
+        ORDER BY id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countAdminUserList" resultType="long">
+        SELECT COUNT(*)
+        FROM sys_user
+        <include refid="AdminUserWhere"/>
+    </select>
+
+    <select id="selectPendingRunners" resultType="SysUser">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM sys_user
+        WHERE cert_status = 1
+        ORDER BY update_time ASC, id ASC
     </select>
 </mapper>
