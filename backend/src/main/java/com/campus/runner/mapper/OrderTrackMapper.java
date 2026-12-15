@@ -36,6 +36,11 @@ public interface OrderTrackMapper {
     List<OrderTrack> selectList(@Param("offset") int offset, @Param("limit") int limit);
 
     /**
+     * 查询某个订单的全部轨迹，按 create_time、id 升序（订单进度时间线）。
+     */
+    List<OrderTrack> selectByOrderId(@Param("orderId") Long orderId);
+
+    /**
      * 统计订单轨迹总数，配合 PageResult.total 使用。
      */
     long count();

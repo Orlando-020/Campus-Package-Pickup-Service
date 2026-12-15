@@ -49,6 +49,14 @@
         WHERE id = #{id}
     </select>
 
+    <select id="selectByIdForUpdate" resultType="OrderTask">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_task
+        WHERE id = #{id}
+        FOR UPDATE
+    </select>
+
     <update id="updateById" parameterType="OrderTask">
         UPDATE order_task
         <set>
@@ -80,6 +88,81 @@
     <select id="count" resultType="long">
         SELECT COUNT(*)
         FROM order_task
+    </select>
+
+    <!-- 接单大厅公共条件：仅待接单且不是当前用户自己发布的订单 -->
+    <sql id="HallWhere">
+        WHERE status = 'PENDING'
+          AND publisher_id != #{excludePublisherId}
+        <if test="taskTypeId != null">
+          AND task_type_id = #{taskTypeId}
+        </if>
+    </sql>
+
+    <select id="selectHall" resultType="OrderTask">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_task
+        <include refid="HallWhere"/>
+        ORDER BY
+        <choose>
+            <when test="sortBy == 'reward'">reward</when>
+            <otherwise>create_time</otherwise>
+        </choose>
+        <choose>
+            <when test="sortOrder == 'asc'">ASC</when>
+            <otherwise>DESC</otherwise>
+        </choose>
+        , id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countHall" resultType="long">
+        SELECT COUNT(*)
+        FROM order_task
+        <include refid="HallWhere"/>
+    </select>
+
+    <select id="selectByPublisher" resultType="OrderTask">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_task
+        WHERE publisher_id = #{publisherId}
+        <if test="status != null">
+          AND status = #{status}
+        </if>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countByPublisher" resultType="long">
+        SELECT COUNT(*)
+        FROM order_task
+        WHERE publisher_id = #{publisherId}
+        <if test="status != null">
+          AND status = #{status}
+        </if>
+    </select>
+
+    <select id="selectByRunner" resultType="OrderTask">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_task
+        WHERE runner_id = #{runnerId}
+        <if test="status != null">
+          AND status = #{status}
+        </if>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countByRunner" resultType="long">
+        SELECT COUNT(*)
+        FROM order_task
+        WHERE runner_id = #{runnerId}
+        <if test="status != null">
+          AND status = #{status}
+        </if>
     </select>
 
     <!-- 抢单乐观锁：只有订单仍为 PENDING 且版本号一致时才更新成功；返回 0 表示抢单失败 -->

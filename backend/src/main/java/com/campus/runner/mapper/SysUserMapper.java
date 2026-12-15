@@ -33,6 +33,11 @@ public interface SysUserMapper {
     int updateById(SysUser user);
 
     /**
+     * 原子增减用户信用分，最低保持为 0；delta 为 score - 3。
+     */
+    int addCreditScore(@Param("id") Long id, @Param("delta") int delta);
+
+    /**
      * 分页查询用户列表，按 id 倒序。
      *
      * @param offset 偏移量，从 0 开始

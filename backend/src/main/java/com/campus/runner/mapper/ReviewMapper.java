@@ -28,6 +28,16 @@ public interface ReviewMapper {
     int updateById(Review review);
 
     /**
+     * 查询某个订单的全部评价，按 create_time、id 升序。
+     */
+    List<Review> selectByOrderId(@Param("orderId") Long orderId);
+
+    /**
+     * 查询某个评价人对某个订单的评价，用于重复评价校验。
+     */
+    Review selectByOrderAndReviewer(@Param("orderId") Long orderId, @Param("reviewerId") Long reviewerId);
+
+    /**
      * 分页查询评价列表，按 create_time、id 倒序。
      *
      * @param offset 偏移量，从 0 开始

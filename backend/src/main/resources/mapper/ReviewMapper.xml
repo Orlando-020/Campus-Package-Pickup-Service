@@ -57,6 +57,23 @@
         LIMIT #{offset}, #{limit}
     </select>
 
+    <select id="selectByOrderId" resultType="Review">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM review
+        WHERE order_id = #{orderId}
+        ORDER BY create_time ASC, id ASC
+    </select>
+
+    <select id="selectByOrderAndReviewer" resultType="Review">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM review
+        WHERE order_id = #{orderId}
+          AND reviewer_id = #{reviewerId}
+        LIMIT 1
+    </select>
+
     <select id="count" resultType="long">
         SELECT COUNT(*)
         FROM review

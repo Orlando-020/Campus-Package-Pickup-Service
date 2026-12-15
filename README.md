@@ -2,7 +2,7 @@
 
 前后端分离的校园跑腿代取平台课程项目。后端使用 Spring Boot + MyBatis + MySQL，前端使用 Vue 3 + Vite + Element Plus。
 
-> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施，以及**用户认证与权限模块**（JWT 签发与校验、登录拦截器、`@RequireRole` 角色校验、注册/登录/个人信息/跑腿员申请接口）；订单、评价、管理员审核、统计等业务模块将在后续迭代中实现。
+> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施、**用户认证与权限模块**，以及**跑腿核心业务**（任务类型、订单发布/大厅/抢单/配送/确认/取消、订单轨迹、双向评价与信用分）；管理员审核/用户管理、统计和前端业务页面将在后续迭代中实现。
 
 ## 技术栈
 
@@ -48,16 +48,23 @@ campus-runner/
 │       │   │   │   └── package-info.java
 │       │   │   ├── config/
 │       │   │   │   ├── CorsConfig.java
+│       │   │   │   ├── JacksonConfig.java
 │       │   │   │   ├── PasswordEncoderConfig.java
 │       │   │   │   ├── WebMvcConfig.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── controller/
+│       │   │   │   ├── OrderController.java
+│       │   │   │   ├── ReviewController.java
+│       │   │   │   ├── TaskTypeController.java
 │       │   │   │   ├── UserController.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── dto/
+│       │   │   │   ├── CancelOrderRequest.java
 │       │   │   │   ├── LoginRequest.java
+│       │   │   │   ├── OrderCreateRequest.java
 │       │   │   │   ├── ProfileUpdateRequest.java
 │       │   │   │   ├── RegisterRequest.java
+│       │   │   │   ├── ReviewCreateRequest.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── entity/
 │       │   │   │   ├── OrderTask.java
@@ -81,14 +88,26 @@ campus-runner/
 │       │   │   │   └── package-info.java
 │       │   │   ├── service/
 │       │   │   │   ├── impl/
+│       │   │   │   │   ├── OrderServiceImpl.java
+│       │   │   │   │   ├── OrderTrackServiceImpl.java
+│       │   │   │   │   ├── ReviewServiceImpl.java
+│       │   │   │   │   ├── TaskTypeServiceImpl.java
 │       │   │   │   │   ├── UserServiceImpl.java
 │       │   │   │   │   └── package-info.java
+│       │   │   │   ├── OrderService.java
+│       │   │   │   ├── OrderTrackService.java
+│       │   │   │   ├── ReviewService.java
+│       │   │   │   ├── TaskTypeService.java
 │       │   │   │   ├── UserService.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── util/
 │       │   │   │   ├── JwtUtil.java
 │       │   │   │   └── package-info.java
 │       │   │   └── vo/
+│       │   │       ├── OrderDetailVO.java
+│       │   │       ├── OrderListVO.java
+│       │   │       ├── OrderTrackVO.java
+│       │   │       ├── ReviewVO.java
 │       │   │       ├── LoginVO.java
 │       │   │       ├── UserVO.java
 │       │   │       └── package-info.java
@@ -153,16 +172,16 @@ campus-runner/
 | `backend/src/main/java/com/campus/runner/CampusRunnerApplication.java` | Spring Boot 启动类，通过 `@MapperScan` 扫描 `com.campus.runner.mapper` |
 | `backend/.../annotation/` | 自定义注解：`@RequireRole` 角色权限注解 |
 | `backend/.../common/` | 通用组件：`Result<T>` 统一响应、`ResultCode` 响应码、`PageResult<T>` 分页结果、`BizException` 业务异常、`GlobalExceptionHandler` 全局异常处理 |
-| `backend/.../config/` | Spring 配置：跨域 `CorsConfig`、JWT 拦截器注册 `WebMvcConfig`、BCrypt 密码编码器 `PasswordEncoderConfig` |
-| `backend/.../controller/` | 控制层：当前包含用户认证接口 `UserController` |
-| `backend/.../service/`、`service/impl/` | 业务层接口与实现：当前包含 `UserService` / `UserServiceImpl` |
-| `backend/.../mapper/` | 5 个 MyBatis Mapper 接口（`@Mapper`），包含基础 CRUD、`count`、抢单乐观锁以及 `SysUserMapper.selectByUsername` |
+| `backend/.../config/` | Spring 配置：跨域 `CorsConfig`、JWT 拦截器注册 `WebMvcConfig`、BCrypt 密码编码器 `PasswordEncoderConfig`、Jackson 时间格式 `JacksonConfig` |
+| `backend/.../controller/` | 控制层：`UserController`（认证）、`TaskTypeController`（任务类型）、`OrderController`（订单）、`ReviewController`（评价） |
+| `backend/.../service/`、`service/impl/` | 业务层接口与实现：`UserService`、`TaskTypeService`、`OrderService`、`OrderTrackService`、`ReviewService` 及各自实现类 |
+| `backend/.../mapper/` | 5 个 MyBatis Mapper 接口（`@Mapper`）：基础 CRUD、登录查重、信用分原子更新、大厅/我的订单查询、轨迹与评价查询、抢单乐观锁等 |
 | `backend/.../entity/` | 5 张表对应的实体类（`SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，Lombok `@Data`） |
 | `backend/.../enums/` | 订单状态枚举 `OrderStatus` 及 `canTransfer(from, to)` 合法流转判断 |
 | `backend/.../interceptor/` | `JwtInterceptor`：JWT 登录校验、request attribute 注入与 `@RequireRole` 角色校验 |
 | `backend/.../util/` | `JwtUtil`：JWT 签发、解析、userId / role 提取 |
-| `backend/.../dto/` | 请求参数对象：`RegisterRequest`、`LoginRequest`、`ProfileUpdateRequest` |
-| `backend/.../vo/` | 返回给前端的视图对象：`UserVO`、`LoginVO`（不包含密码） |
+| `backend/.../dto/` | 请求参数对象：注册/登录/资料修改、发布订单、取消订单、提交评价 |
+| `backend/.../vo/` | 返回给前端的视图对象：`UserVO`、`LoginVO`、`OrderListVO`、`OrderDetailVO`、`OrderTrackVO`、`ReviewVO`（不包含密码） |
 | `backend/src/main/resources/application.yml` | 端口、数据源（默认 `campus_runner`，root/123456）、MyBatis、JWT（secret 与 expire=86400000）配置 |
 | `backend/src/main/resources/mapper/` | 5 个 Mapper XML：基础 CRUD SQL、订单抢单乐观锁 SQL 及按用户名查询 SQL |
 | `backend/src/test/` | 后端单元测试：统一响应、分页、业务异常、全局异常处理、订单状态流转、JWT 工具、登录拦截器与角色权限、Mapper XML 解析 |
@@ -289,7 +308,7 @@ cd frontend && npm install element-plus axios vue-router pinia echarts
 1. 前端页面通过 `src/api/request.js` 中的 Axios 实例发请求，`baseURL` 为 `/api`。
 2. 开发环境由 `vite.config.js` 将 `/api/**` 转发到 `http://localhost:8080`。
 3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见“统一响应格式”）。
-4. 当前后端已实现用户认证与权限模块（`/api/user/**`）以及统一响应、全局异常处理、跨域配置。调用受保护接口时需携带 `Authorization: Bearer <token>`：无 token、非法或过期 token 返回 401，角色不满足 `@RequireRole` 返回 403；任务类型、订单、评价、管理员、统计等接口仍待后续实现。
+4. 当前后端已实现用户认证与权限模块（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）和评价（`/api/review/**`）。调用受保护接口时需携带 `Authorization: Bearer <token>`：无 token、非法或过期 token 返回 401，角色不满足 `@RequireRole` 返回 403；管理员审核/用户管理、统计等接口仍待后续实现。
 
 ## 数据库设计
 
@@ -357,7 +376,7 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
   - `DONE` 已完成，等待双方评价；
   - `REVIEWED` 双方均已评价；
   - `CANCELLED` 已取消。
-  用 `VARCHAR(20)` + CHECK 约束而不是 ENUM，与角色字段同理：可读性好、后续扩展状态时只需调整 CHECK。状态机由业务层通过 `OrderStatus.canTransfer` 控制：`PENDING → ACCEPTED → DELIVERING → DONE → REVIEWED`；取消分支为 `PENDING → CANCELLED`（发布者或管理员）和 `ACCEPTED → CANCELLED`（管理员），`DELIVERING` 及之后的状态不能取消。
+  用 `VARCHAR(20)` + CHECK 约束而不是 ENUM，与角色字段同理：可读性好、后续扩展状态时只需调整 CHECK。状态机由业务层通过 `OrderStatus.canTransfer` 控制：`PENDING → ACCEPTED → DELIVERING → DONE → REVIEWED`；取消分支为 `PENDING → CANCELLED`（发布方取消无需说明，管理员也可取消）和 `ACCEPTED → CANCELLED`（发布方取消必须填写说明，管理员也可取消），`DELIVERING` 及之后的状态不能取消。
 - **`version INT DEFAULT 0`（抢单乐观锁）**：多个跑腿员同时抢同一单时，如果直接“先查再改”容易发生并发重复接单。接单 SQL 使用条件更新：
   ```sql
   UPDATE order_task
@@ -380,7 +399,7 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 - **`order_id`**：外键关联 `order_task.id`，`ON DELETE CASCADE`：轨迹离开订单没有独立意义，若订单被物理删除，轨迹随之清理；正常业务流程只取消订单、不物理删除，所以历史轨迹仍会保留。
 - **`from_status`、`to_status VARCHAR(20)`**：分别记录变更前、变更后状态。发布订单时没有“变更前状态”，所以 `from_status` 允许为 `NULL`；后续接单、取件、完成、取消、双方评价完成等都会写入前后状态。字段与 `order_task.status` 保持相同类型和 CHECK 约束，保证轨迹状态值合法。
 - **`operator_id`**：本次操作人，关联 `sys_user.id`。普通操作记录当前登录用户；系统自动触发的状态变化（例如双方评价完成，系统把订单从 `DONE` 改为 `REVIEWED`）可以为 `NULL`。外键 `ON DELETE SET NULL`，即使未来删除操作人，轨迹记录仍保留。
-- **`description VARCHAR(255)`**：给人看的轨迹描述，例如“发布订单”“跑腿员接单”“确认取件”“确认完成”“取消订单”，前端可直接按时间线展示。
+- **`description VARCHAR(255)`**：给人看的轨迹描述，例如“创建”“抢单成功”“开始配送”“确认完成”“双方评价完成”“取消订单”，前端可直接按时间线展示。
 - **`create_time`**：轨迹产生时间，默认当前时间；按时间升序即为订单进度。
 - **索引**：`idx_order_track_order_time (order_id, create_time)` 直接服务“查询某订单轨迹并按时间排序”，同时覆盖 `order_id` 外键；`idx_order_track_operator_id` 覆盖操作人外键。
 - **事务一致性**：实现业务代码时，“修改订单状态 + 插入轨迹”必须在同一个 `@Transactional` 事务内，避免状态变了却没有轨迹或反之。
@@ -424,7 +443,7 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 
 ## 后端基础设施
 
-后端已具备以下基础设施，业务层可以直接复用：
+后端已具备以下基础设施与业务组件：
 
 | 组件 | 位置 | 说明 |
 | --- | --- | --- |
@@ -439,11 +458,16 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 | 登录拦截器 | `interceptor/JwtInterceptor.java` | 拦截 `/api/**`；读取 `Authorization: Bearer <token>`，失败返回 401 Result；成功写入 `userId`、`role` request attribute；校验 `@RequireRole`，越权返回 403 Result |
 | 拦截器注册 | `config/WebMvcConfig.java` | 注册 `JwtInterceptor`：`addPathPatterns("/api/**")`，放行 `/api/user/login`、`/api/user/register` |
 | 权限注解 | `annotation/RequireRole.java` | 可标注在 Controller 类或方法上，声明允许访问的角色列表；方法上的注解优先于类上的注解 |
+| 时间格式 | `config/JacksonConfig.java` | `LocalDateTime` 统一输出 `yyyy-MM-dd HH:mm:ss`；反序列化兼容该格式与 ISO-8601 |
 | 用户认证模块 | `controller/UserController.java`、`service/UserService.java`、`service/impl/UserServiceImpl.java` | 注册、登录、当前用户信息、跑腿员申请、个人资料修改；DTO/VO 见 `dto/`、`vo/` |
+| 任务类型模块 | `controller/TaskTypeController.java`、`service/TaskTypeService.java`、`service/impl/TaskTypeServiceImpl.java` | `GET /api/task-type/list` 按 `sort_order` 返回所有任务类型；当前表无启用状态字段，全部视为启用 |
+| 订单模块 | `controller/OrderController.java`、`service/OrderService.java`、`service/impl/OrderServiceImpl.java` | 发布、我发布的、取消、确认完成、接单大厅、抢单、开始配送、我接的单、订单详情（含轨迹与可见性校验） |
+| 订单轨迹模块 | `service/OrderTrackService.java`、`service/impl/OrderTrackServiceImpl.java` | 统一封装 `recordTrack(orderId, from, to, desc)`：校验 `OrderStatus.canTransfer`，从当前请求上下文读取操作人并写入 `order_track` |
+| 评价模块 | `controller/ReviewController.java`、`service/ReviewService.java`、`service/impl/ReviewServiceImpl.java` | 提交评价与查看订单双向评价；自动判断评价方向、更新信用分，双方均评价后订单变为 `REVIEWED` |
 | 订单状态枚举 | `enums/OrderStatus.java` | 6 个状态与 `canTransfer(from, to)` 合法流转判断 |
 | 实体类 | `entity/*.java` | `SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，均使用 Lombok `@Data` |
-| Mapper 接口 | `mapper/*.java` | 5 个 `@Mapper` 接口，均含 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count`；`SysUserMapper` 额外提供 `selectByUsername` |
-| Mapper XML | `resources/mapper/*.xml` | 与 5 个接口一一对应的基础 CRUD SQL；`SysUserMapper` 含按用户名查询 SQL，`OrderTaskMapper` 含抢单乐观锁 SQL |
+| Mapper 接口 | `mapper/*.java` | 5 个 `@Mapper` 接口：基础 CRUD、登录查重、信用分原子更新、大厅/我的订单查询、轨迹与评价查询、抢单乐观锁等 |
+| Mapper XML | `resources/mapper/*.xml` | 与 5 个接口一一对应的基础 CRUD、动态查询与更新 SQL |
 
 ### 实体、Mapper 与表对应关系
 
@@ -540,6 +564,21 @@ public Result<UserVO> applyRunner(@RequestAttribute(JwtInterceptor.ATTR_USER_ID)
 5. 选择拦截器而不是 AOP 的原因是：JWT 解析和角色校验都在同一个 `preHandle` 中完成，不需要额外引入 `spring-boot-starter-aop`；同时 `HandlerMethod` 能直接拿到方法/类注解，逻辑简单且便于测试。后续如果角色校验逻辑变复杂（如需要查询数据库中的最新角色或权限），可以平滑迁移到 AOP 或 Spring Security。
 
 `JwtInterceptorTest` 已覆盖：缺失/非法/过期 token 返回 401、合法 token 写入 request attribute、方法级与类级 `@RequireRole` 放行/拒绝（403）。
+
+### 订单、轨迹与评价核心实现
+
+- **任务类型**：当前 `task_type` 表没有启用/禁用状态列，因此“所有启用的任务类型”按全部已初始化类型处理，按 `sort_order` 升序返回；后续如需支持禁用类型，需在表中增加状态字段并调整 `TaskTypeMapper.selectEnabledList`。
+- **状态流转与归属校验**：`OrderStatus.canTransfer` 统一判断合法流转；每个写方法都先校验当前用户状态，再按订单归属做权限判断：
+  - 发布、取消、确认完成必须由订单发布者操作，且只有 `USER` / `RUNNER` 可以发单；
+  - 接单大厅、抢单、开始配送、我接的单要求 `role=RUNNER` 且 `cert_status=2`；开始配送还必须是当前 `runner_id`；
+  - 抢单不能抢自己发布的订单；
+  - 评价必须由订单发布者或当前接单跑腿员提交。
+- **事务与并发**：发布、取消、确认完成、抢单、开始配送、提交评价均标注 `@Transactional`；状态写事务使用 `READ_COMMITTED` 隔离级别，保证加锁后的普通查询读到最新已提交数据。取消、确认完成、开始配送、提交评价会先用 `selectByIdForUpdate`（`SELECT ... FOR UPDATE`）锁定订单行，串行化同一订单的状态变更；抢单使用 `updateForGrab` 乐观锁（`WHERE id=? AND status='PENDING' AND version=?`），影响 0 行时返回 409“手慢了已被抢”。信用分通过 `GREATEST(0, credit_score + delta)` 原子更新，避免并发覆盖。
+- **轨迹写入**：所有订单状态变更都调用 `OrderTrackService.recordTrack(orderId, from, to, desc)`。方法内部用 `OrderStatus.canTransfer` 再次校验流转（创建订单时 `from=null`，只允许到 `PENDING`），并从当前 HTTP 请求的 `userId` attribute 读取操作人写入 `operator_id`；没有 Web 上下文时操作人为 `null`。
+- **轨迹描述约定**：`创建`、`抢单成功`、`开始配送`、`确认完成`、`双方评价完成`、`取消订单`（已接单订单取消时追加“（已接单）：原因”）。
+- **评价规则**：仅 `DONE` 状态可评价；发布方评价固定为 `USER_TO_RUNNER`，接单方评价固定为 `RUNNER_TO_USER`；同一订单同一评价人只能评价一次（业务校验 + `uk_review_order_reviewer` 唯一索引兜底）；被评价人信用分按 `score - 3` 调整（最低为 0）；当订单存在两条评价（双方均完成）时，订单在同一事务中变为 `REVIEWED` 并写入轨迹。
+- **分页**：接单大厅、我发布的、我接的单均返回 `Result<PageResult<...>>`；`pageNum` 默认 1、`pageSize` 默认 10、最大 100，`offset = (pageNum - 1) * pageSize`。
+- **大厅与详情**：大厅只查 `PENDING` 且排除自己的发布单，支持 `task_type_id` 过滤与 `sortBy=reward|time`、`sortOrder=asc|desc` 排序；列表返回 `OrderListVO`（不含联系方式、备注、轨迹），详情返回 `OrderDetailVO` 且仅发布方、接单方和管理员可见。
 
 ## 统一响应格式
 
@@ -646,24 +685,24 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 对应 `PageResult<T>` 的四个字段：`pageNum` 从 1 开始，默认 `pageNum=1`、`pageSize=10`，`pageSize` 最大 100；`total` 为总记录数，`list` 为当前页数据数组。
 
-## 系统接口设计清单
+## 系统接口设计与实现清单
 
-> 本节是系统接口设计与实现清单。**认证与用户模块（`/api/user/**`）已实现**：注册、登录、当前用户信息、修改资料、跑腿员认证申请；任务类型、订单、评价、管理员、统计模块目前仍为设计稿，将在后续迭代中实现。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
+> 本节同时记录已完成接口与后续设计稿。**已实现**：认证与用户（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）、评价（`/api/review/**`）；**设计稿**（尚未实现）：管理员模块与数据统计模块。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
 
 ### 通用约定
 
 - **Base URL**：`http://localhost:8080/api`
 - **数据格式**：请求体和响应体均为 `application/json; charset=UTF-8`。
-- **分页参数**：所有分页查询使用 `pageNum`（默认 1）和 `pageSize`（默认 10，最大 100）；返回 `data` 为 PageResult 结构，字段为 `total`、`list`、`pageNum`、`pageSize`。
 - **鉴权方式**：公开接口只有 `/api/user/login`、`/api/user/register`；其余 `/api/**` 接口都需要登录，并在请求头携带 `Authorization: Bearer <token>`。`JwtInterceptor` 对缺失、非法或过期的 token 返回 401，`@RequireRole` 越权返回 403。
+- **分页参数**：分页查询使用 `pageNum`（默认 1）和 `pageSize`（默认 10，最大 100）；返回 `data` 为 `PageResult`，字段为 `total`、`list`、`pageNum`、`pageSize`。
+- **时间与金额**：请求和响应中的 `LocalDateTime` 统一为 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai），请求同时兼容 ISO-8601；赏金单位为元，最多两位小数。
 - **角色**：
-  - `USER` 普通用户：可发布订单、确认完成、评价跑腿员，也可通过 `/api/user/runner/apply` 申请成为跑腿员；
-  - `RUNNER` 跑腿员：已通过认证的跑腿员；可在注册时直接选择 `RUNNER`，也可由 `USER` 申请并经管理员审核后升级；可发布订单、浏览待接单订单、接单、确认取件、评价发布者；
-  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消 `PENDING` 或 `ACCEPTED` 状态的订单、查看统计数据，不参与发布、接单和评价；管理员只能由已有管理员维护，注册接口禁止创建。
-- **认证状态**：`cert_status` 为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。注册为 `USER` 时默认为 `0`；注册为 `RUNNER` 时直接视为已认证（`2`）；`USER` 提交跑腿员申请后变为 `1`。只有 `role=RUNNER` 且 `cert_status=2` 且 `status=1` 的账号才能接单。
-- **订单可见性**：`PENDING` 订单对发布者、已认证跑腿员和管理员可见；进入 `ACCEPTED` 及之后的状态，仅发布者、当前接单跑腿员和管理员可见。已登录用户可以查看用户收到的评价。
-- **时间与金额**：时间格式统一为 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai）；赏金单位为元，最多两位小数。
-- **权限列说明**：“登录”表示任意已登录用户；括号内为额外校验（角色、认证状态、订单归属等）；“管理员”表示需要 `ADMIN` 角色（后续接口会使用 `@RequireRole({"ADMIN"})`）。
+  - `USER` 普通用户：可发布订单、取消自己发布的 `PENDING`/`ACCEPTED` 订单、确认完成、评价跑腿员，也可通过 `/api/user/runner/apply` 申请成为跑腿员；
+  - `RUNNER` 跑腿员：已通过认证；可发布订单，还可访问接单大厅、抢单、开始配送、查看我接的单、评价发布者；
+  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消 `PENDING` / `ACCEPTED` 订单、查看统计数据，不参与发布、接单和评价；管理员只能由已有管理员维护，注册接口禁止创建。
+- **认证状态**：`cert_status` 为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。注册为 `USER` 时默认为 `0`；注册为 `RUNNER` 时直接视为已认证（`2`）；`USER` 提交跑腿员申请后变为 `1`。接单相关接口要求 `role=RUNNER` 且 `cert_status=2` 且账号状态正常。
+- **数据归属**：所有写操作都校验“只能操作自己的数据”；订单详情仅发布方、接单方和管理员可见；列表接口只返回当前用户自己的订单（大厅为待接单且排除自己的发布单）。
+- **权限列说明**：“登录”表示任意已登录用户；括号内为额外校验；设计稿中的管理员接口将使用 `@RequireRole({"ADMIN"})`。
 
 ### 枚举与数据字典
 
@@ -678,26 +717,28 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 ### 订单状态流转与业务规则
 
-状态流转（合法流转由 `OrderStatus.canTransfer(from, to)` 统一判断）：
+状态流转（由 `OrderStatus.canTransfer(from, to)` 校验，所有状态变更都写入 `order_track`）：
 
-- 发布订单：无 → `PENDING`，同时写入一条 `order_track`（`from_status=NULL`，`to_status=PENDING`）
-- 接单：`PENDING → ACCEPTED`，`POST /api/orders/{id}/accept`
-- 取件：`ACCEPTED → DELIVERING`，`POST /api/orders/{id}/pickup`
-- 确认完成：`DELIVERING → DONE`，`POST /api/orders/{id}/confirm`
-- 评价完成：当发布者和跑腿员都提交评价后，`DONE → REVIEWED`（由系统自动完成，同时写入轨迹）
-- 发布者取消：`PENDING → CANCELLED`，`DELETE /api/orders/{id}`
-- 管理员取消：`PENDING / ACCEPTED → CANCELLED`，`POST /api/admin/orders/{id}/cancel`
+- 创建：无 → `PENDING`，`POST /api/order`，轨迹描述“创建”
+- 抢单：`PENDING → ACCEPTED`，`PUT /api/order/{id}/grab`，乐观锁；失败返回“手慢了已被抢”
+- 开始配送：`ACCEPTED → DELIVERING`，`PUT /api/order/{id}/deliver`，仅当前接单跑腿员
+- 确认完成：`DELIVERING → DONE`，`PUT /api/order/{id}/confirm`，仅发布方
+- 评价完成：双方都提交评价后 `DONE → REVIEWED`，由评价接口自动完成并写入轨迹
+- 发布方取消：`PENDING → CANCELLED`（无需说明）或 `ACCEPTED → CANCELLED`（必须填写取消说明），`PUT /api/order/{id}/cancel`
+- 管理员取消（设计稿）：`PENDING / ACCEPTED → CANCELLED`，`POST /api/admin/orders/{id}/cancel`
 
 业务规则：
 
-1. `USER` 和 `RUNNER` 都可以发布订单；只有已认证的跑腿员（`role=RUNNER`、`cert_status=2`、`status=1`）可以接单，且不能接自己发布的订单。
-2. 接单使用乐观锁：服务端调用 `OrderTaskMapper.updateForGrab(id, runnerId, version)`，按 `version` 条件更新，`WHERE id=? AND status='PENDING' AND version=?`，同时写入 `runner_id`、把 `version+1`；只有一个并发请求能成功，其余返回 `409`。
-3. 只有当前接单跑腿员可以执行“确认取件”，只有发布者可以执行“确认完成”。
-4. 发布者只能在 `PENDING` 状态修改或取消订单；取消是逻辑取消（状态变为 `CANCELLED`），不物理删除订单，历史轨迹保留。
-5. 订单为 `DONE` 时，发布者和接单跑腿员可以互相评价，每方对同一订单只能评价一次；双方均完成评价后订单变为 `REVIEWED`；只有一方评价时订单保持 `DONE`，另一方仍可继续评价。
-6. 状态变更、写入 `order_track`、写入评价/更新为 `REVIEWED` 等涉及多表一致性的操作必须在同一事务中完成；不满足状态或权限时返回 `403` 或 `409`。
-7. 管理员可以启用/禁用用户、审核跑腿员认证、查看全部订单、取消 `PENDING` 或 `ACCEPTED` 状态的订单；管理员不能禁用自己的账号；被禁用的用户不能登录和发起新操作，历史数据保留。
-8. 待审核（`cert_status=1`）的用户不能再提交认证申请；被驳回（`cert_status=3`）的普通用户可以重新申请；审核通过后角色变为 `RUNNER`，`cert_status=2`。
+1. `USER` 和 `RUNNER` 都可以发布订单；只有 `role=RUNNER`、`cert_status=2`、`status=1` 的已认证跑腿员可以访问接单大厅、抢单、开始配送和“我接的单”。
+2. 所有写操作都校验数据归属：发布、取消、确认完成只能由订单发布者操作；开始配送只能由当前 `runner_id` 操作；抢单不能抢自己发布的订单；评价只能由发布者和当前接单跑腿员提交；非归属用户返回 403。
+3. 接单大厅只返回 `PENDING` 且 `publisher_id != 当前用户` 的订单，支持 `task_type_id` 筛选以及按赏金/时间排序（`sortBy=reward|time`，`sortOrder=asc|desc`，默认按时间倒序）；返回 `PageResult<OrderListVO>`，不包含联系方式和备注。
+4. 抢单调用 `OrderTaskMapper.updateForGrab(id, runnerId, version)`；SQL 条件为 `WHERE id=? AND status='PENDING' AND version=?`，影响行数为 0 时抛出 `BizException(409, "手慢了已被抢")`；成功时写入 `runner_id`、`version+1` 并写入 `PENDING → ACCEPTED` 轨迹。
+5. 取消订单仅在 `PENDING` 或 `ACCEPTED` 状态允许：`PENDING` 由发布方直接取消；`ACCEPTED` 取消必须提供非空说明（请求体 `reason`，也支持查询参数 `?reason=...`），说明会写入轨迹；`DELIVERING`、`DONE`、`REVIEWED`、`CANCELLED` 不可取消。
+6. 订单详情（包含按时间正序的轨迹列表）仅发布方、接单方和管理员可见；列表返回 `OrderListVO`，详情返回 `OrderDetailVO`。
+7. 评价仅在订单为 `DONE` 时允许：发布方评价固定为 `USER_TO_RUNNER`，接单方评价固定为 `RUNNER_TO_USER`；同一订单同一评价人只能评价一次（业务校验 + `uk_review_order_reviewer` 唯一索引兜底）；被评人信用分增加 `score - 3`（最低为 0）；双方均评价后订单变为 `REVIEWED` 并写入“双方评价完成”轨迹。
+8. 取消、确认完成、开始配送、提交评价会在事务内先通过 `SELECT ... FOR UPDATE` 锁定订单行，再进行状态与归属校验；抢单使用乐观锁；所有状态变更与轨迹写入必须在同一事务内完成。
+9. 管理员可以启用/禁用用户、审核跑腿员认证、查看全部订单、取消 `PENDING` / `ACCEPTED` 订单；管理员不能禁用自己的账号；被禁用用户不能登录或发起新操作（设计稿）。
+10. 待审核（`cert_status=1`）的用户不能再次提交认证申请；被驳回（`cert_status=3`）的普通用户可以重新申请；审核通过后角色变为 `RUNNER`、`cert_status=2`（管理员审核接口为设计稿）。
 
 ### 1. 认证与用户（已实现）
 
@@ -718,62 +759,63 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 - 密码只保存 BCrypt 密文；`PUT /api/user/profile` 的 DTO 不包含 `role`、`status`、`password`，不能被用于提权。
 - JWT 为无状态令牌，退出登录由前端清除本地令牌；当前不提供服务端登出/刷新接口。
 
-### 2. 任务类型（设计稿）
+### 2. 任务类型（已实现）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/task-types` | 登录 | 查询任务类型列表，按 `sort_order` 升序 | 无 | 数组：`id`、`name`、`icon`、`sortOrder` |
+| GET | `/api/task-type/list` | 登录 | 查询所有启用的任务类型，按 `sort_order`、`id` 升序 | 无 | 数组：`id`、`name`、`icon`、`sortOrder`、`createTime` |
 
-### 3. 跑腿订单（设计稿）
+说明：当前 `task_type` 表没有启用状态字段，因此所有任务类型都视为启用；初始化脚本预置了取快递、代买、代送文件、打印、排队、其他 6 类。
+
+### 3. 订单（已实现）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/orders` | 登录（已认证跑腿员） | 接单大厅分页列表，仅返回 `PENDING` 订单，按 `create_time` 倒序 | Query：`pageNum`、`pageSize`、`taskTypeId`、`keyword` | 分页订单摘要 |
-| POST | `/api/orders` | 登录（`USER` / `RUNNER`） | 发布跑腿订单，生成 `order_no` 并写入初始轨迹 | Body：订单字段（见下表） | 新订单 `id`、`orderNo` |
-| GET | `/api/orders/{id}` | 登录（按订单可见性校验） | 查看订单详情 | Path：`id` | 订单详情 |
-| PUT | `/api/orders/{id}` | 登录（发布者，`PENDING`） | 修改订单内容 | Path：`id`；Body：订单字段（见下表） | 更新后的订单详情 |
-| DELETE | `/api/orders/{id}` | 登录（发布者，`PENDING`） | 取消订单：`PENDING → CANCELLED`，写入轨迹，保留历史记录 | Path：`id` | `null` |
-| POST | `/api/orders/{id}/accept` | 登录（已认证跑腿员，非发布者，`PENDING`） | 接单：`PENDING → ACCEPTED`，乐观锁更新 `runner_id`、`version`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
-| POST | `/api/orders/{id}/pickup` | 登录（当前接单跑腿员，`ACCEPTED`） | 确认取件：`ACCEPTED → DELIVERING`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
-| POST | `/api/orders/{id}/confirm` | 登录（发布者，`DELIVERING`） | 确认完成：`DELIVERING → DONE`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
-| GET | `/api/orders/mine/published` | 登录（`USER` / `RUNNER`） | 我发布的订单分页列表 | Query：`pageNum`、`pageSize`、`status` | 分页订单摘要 |
-| GET | `/api/orders/mine/accepted` | 登录（已认证跑腿员） | 我接单的订单分页列表 | Query：`pageNum`、`pageSize`、`status` | 分页订单摘要 |
-| GET | `/api/orders/{id}/tracks` | 登录（按订单可见性校验） | 查询订单轨迹时间线，按 `create_time` 升序 | Path：`id` | 数组：轨迹记录 |
+| POST | `/api/order`（也兼容 `/api/order/`） | 登录（`@RequireRole({"USER", "RUNNER"})`） | 发布任务：初始状态 `PENDING`，写入“创建”轨迹 | Body：`task_type_id`、`reward`、`pickup_addr`、`delivery_addr`、`expect_time`、`remark`、`contact`（同时兼容 camelCase） | `OrderDetailVO`（含轨迹） |
+| GET | `/api/order/my-published` | 登录（`USER` / `RUNNER`） | 我发布的订单分页列表，可按状态筛选，按 `create_time`、`id` 倒序 | Query：`pageNum`、`pageSize`、`status`（可选） | `PageResult<OrderListVO>` |
+| PUT | `/api/order/{id}/cancel` | 登录（发布者；`USER` / `RUNNER`） | 取消订单：`PENDING` 可直接取消；`ACCEPTED` 必须填写取消说明；写入轨迹 | Path：`id`；Body（可选）：`{"reason":"..."}`；`ACCEPTED` 时必填，也支持 `?reason=...` | `OrderDetailVO` |
+| PUT | `/api/order/{id}/confirm` | 登录（发布者；`USER` / `RUNNER`） | 确认完成：`DELIVERING → DONE`，写入“确认完成”轨迹 | Path：`id` | `OrderDetailVO` |
+| GET | `/api/order/hall` | 登录（已认证跑腿员；`@RequireRole({"RUNNER"})`） | 接单大厅：仅 `PENDING`、排除自己发布的订单；支持任务类型筛选和按赏金/时间排序 | Query：`pageNum`、`pageSize`、`task_type_id`（可选）、`sortBy`（`reward` / `time`，默认 `time`）、`sortOrder`（`asc` / `desc`，默认 `desc`） | `PageResult<OrderListVO>` |
+| PUT | `/api/order/{id}/grab` | 登录（已认证跑腿员；`@RequireRole({"RUNNER"})`） | 抢单：`PENDING → ACCEPTED`，调用乐观锁 `updateForGrab`；失败返回 409“手慢了已被抢”并写入“抢单成功”轨迹 | Path：`id` | `OrderDetailVO` |
+| PUT | `/api/order/{id}/deliver` | 登录（当前接单跑腿员；`@RequireRole({"RUNNER"})`） | 开始配送：`ACCEPTED → DELIVERING`，写入“开始配送”轨迹；非当前 `runner_id` 返回 403 | Path：`id` | `OrderDetailVO` |
+| GET | `/api/order/my-taken` | 登录（已认证跑腿员；`@RequireRole({"RUNNER"})`） | 我接的单分页列表，可按状态筛选，按 `create_time`、`id` 倒序 | Query：`pageNum`、`pageSize`、`status`（可选） | `PageResult<OrderListVO>` |
+| GET | `/api/order/{id}` | 登录（发布方 / 接单方 / 管理员） | 订单详情，包含按时间正序的 `order_track` 轨迹列表；无权限返回 403 | Path：`id` | `OrderDetailVO` |
 
-发布/修改订单的请求体字段（对应 `order_task` 表字段）：
+发布订单请求体字段（同时兼容 snake_case 与 camelCase 字段名）：
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `taskTypeId` | number | 是 | 任务类型 ID，必须存在于 `task_type` 表 |
-| `reward` | number | 是 | 赏金，必须大于 0，最多两位小数，单位元 |
-| `pickupAddr` | string | 是 | 取件/购买/办理地点，最多 255 字符 |
-| `deliveryAddr` | string | 是 | 送达地点，最多 255 字符 |
-| `expectTime` | string | 是 | 期望完成时间，格式 `yyyy-MM-dd HH:mm:ss`，必须晚于当前时间 |
-| `remark` | string | 否 | 备注信息，最多 500 字符 |
+| `task_type_id`（或 `taskTypeId`） | number | 是 | 任务类型 ID，必须存在于 `task_type` 表 |
+| `reward` | number | 是 | 赏金，必须大于 0、最多两位小数、最大 99999999.99，单位元 |
+| `pickup_addr`（或 `pickupAddr`） | string | 是 | 取件/购买/办理地点，最多 255 字符 |
+| `delivery_addr`（或 `deliveryAddr`） | string | 是 | 送达地点，最多 255 字符 |
+| `expect_time`（或 `expectTime`） | string | 是 | 期望完成时间，`yyyy-MM-dd HH:mm:ss` 或 ISO-8601，必须晚于当前时间 |
+| `remark` | string | 否 | 备注，最多 500 字符 |
 | `contact` | string | 是 | 联系方式，最多 50 字符 |
 
 返回数据说明：
 
-- **订单摘要**：`id`、`orderNo`、`taskTypeId`、`taskTypeName`、`publisherId`、`publisherNickname`、`runnerId`、`runnerNickname`、`reward`、`pickupAddr`、`deliveryAddr`、`expectTime`、`status`、`version`、`createTime`、`updateTime`。
-- **订单详情**：订单摘要的全部字段，再加上 `remark`、`contact`；不返回用户密码等敏感字段。
-- **轨迹记录**：`id`、`fromStatus`、`toStatus`、`operatorId`、`operatorName`、`description`、`createTime`。
-- **关键词搜索**：`keyword` 对 `pickup_addr`、`delivery_addr`、`remark` 做模糊匹配。
-- 接单的乐观锁由服务端使用数据库中的 `version` 完成，客户端调用接单接口时不需要传 `version`；订单摘要和详情会返回 `version`，便于前端展示与后续扩展。
+- **`OrderListVO`**：`id`、`orderNo`、`taskTypeId`、`taskTypeName`、`publisherId`、`publisherNickname`、`runnerId`、`runnerNickname`、`reward`、`pickupAddr`、`deliveryAddr`、`expectTime`、`status`、`version`、`createTime`、`updateTime`。
+- **`OrderDetailVO`**：在 `OrderListVO` 基础上增加 `remark`、`contact`、`tracks`（`OrderTrackVO` 列表，按时间正序）。
+- **`OrderTrackVO`**：`id`、`fromStatus`、`toStatus`、`operatorId`、`description`、`createTime`。
+- 大厅和列表接口只返回摘要，不包含 `contact`、`remark` 和轨迹；只有通过详情接口的可见性校验才返回这些字段。
+- 取消已接单订单未提供说明返回 400；取消 `DELIVERING` 及之后状态的订单返回 409；非发布者取消/确认返回 403；非当前接单跑腿员开始配送返回 403。
+- `GET /api/order/hall` 的默认排序为 `create_time DESC, id DESC`；`sortBy=reward` 时按 `reward` 排序；`sortOrder` 仅接受 `asc` / `desc`。
 
-### 4. 评价（设计稿）
+### 4. 评价（已实现）
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/orders/{id}/reviews` | 登录（订单参与者，订单为 `DONE`，本人尚未评价） | 评价订单对方，每方每单一次；双方均评价后订单变为 `REVIEWED` | Path：`id`；Body：`score`、`content` | 评价记录：`id`、`orderId`、`reviewerId`、`revieweeId`、`score`、`content`、`roleType`、`createTime` |
-| GET | `/api/orders/{id}/reviews` | 登录 | 查询某订单的全部评价（0–2 条） | Path：`id` | 评价记录数组（含评价人、被评价人昵称） |
-| GET | `/api/users/{id}/reviews` | 登录 | 查询某位用户收到的评价 | Path：`id`；Query：`pageNum`、`pageSize` | 分页评价列表（含评价人昵称、评分、内容、方向、时间） |
+| POST | `/api/review`（也兼容 `/api/review/`） | 登录（订单发布方或当前接单跑腿员） | 提交评价：仅 `DONE` 状态可评；发布方自动记为 `USER_TO_RUNNER`，接单方自动记为 `RUNNER_TO_USER`；每方每单一次；被评人信用分增加 `score - 3`（最低 0）；双方均评价后订单变为 `REVIEWED` 并写入轨迹 | Body：`order_id`（或 `orderId`）、`score`（1–5）、`content`（选填，最多 500 字） | `ReviewVO` |
+| GET | `/api/review/order/{id}` | 登录 | 查看某订单的双向评价（0–2 条） | Path：`id` | `List<ReviewVO>` |
 
 说明：
 
-- 被评价人由当前用户在订单中的身份自动确定（发布者评接单跑腿员、跑腿员评发布者），客户端不需要传 `revieweeId`；`role_type` 也由服务端推导。
-- `score` 为 1–5 的整数，必填；`content` 选填，最多 500 字。
-- 订单为 `DONE` 时，发布者和跑腿员分别可以提交一次评价；当同一订单下的两条评价（两个不同评价人）都存在时，服务端在同一事务中把订单状态改为 `REVIEWED`，并写入一条 `DONE → REVIEWED` 的系统轨迹。
-- 评价提交后不支持修改或删除；同一评价人对同一订单重复提交由唯一索引 `uk_review_order_reviewer` 和业务校验共同拦截，返回 `409`。
+- `ReviewVO` 字段：`id`、`orderId`、`reviewerId`、`reviewerNickname`、`revieweeId`、`revieweeNickname`、`score`、`content`、`roleType`、`createTime`。
+- 非订单参与者提交评价返回 403；订单不是 `DONE` 状态返回 409；重复评价返回 409（唯一索引 `uk_review_order_reviewer (order_id, reviewer_id)` 兜底）。
+- 被评价人由当前用户在订单中的身份自动确定，客户端不需要传 `revieweeId`；`role_type` 同样由服务端推导。
+- 被评人信用分按 `(score - 3)` 增减：评分 5 加 2 分、评分 3 不变、评分 1 减 2 分，最低保持为 0；通过原子 SQL `GREATEST(0, credit_score + delta)` 更新。
+- 当同一订单存在两条评价（发布方与接单方各一条）时，在同一事务中把订单状态由 `DONE` 改为 `REVIEWED`，并写入一条 `DONE → REVIEWED` 的“双方评价完成”轨迹。
 
 ### 5. 管理员（设计稿）
 
@@ -785,7 +827,7 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 | GET | `/api/admin/orders` | 管理员 | 全部订单分页列表 | Query：`pageNum`、`pageSize`、`status`、`taskTypeId`、`keyword` | 分页订单摘要 |
 | POST | `/api/admin/orders/{id}/cancel` | 管理员 | 取消订单（仅 `PENDING` / `ACCEPTED` 可取消，状态变为 `CANCELLED`） | Path：`id` | 更新后的订单摘要 |
 
-说明：审核通过时把 `role` 设为 `RUNNER`、`cert_status` 设为 `2`；驳回时 `cert_status` 设为 `3`，角色保持 `USER`。管理员取消订单、审核认证时同样需要保持数据一致性（必要时写入轨迹/更新状态）。
+说明：审核通过时把 `role` 设为 `RUNNER`、`cert_status` 设为 `2`；驳回时 `cert_status` 设为 `3`，角色保持 `USER`。这些接口尚未实现；实现时使用 `@RequireRole({"ADMIN"})`，并同样记录轨迹、校验合法状态流转。
 
 ### 6. 数据统计（设计稿，ECharts 图表数据）
 
@@ -804,15 +846,15 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 ### 接口清单汇总
 
-| 模块 | 接口数量 | 公开接口 | 登录接口 | 管理员接口 |
-| --- | --- | --- | --- | --- |
-| 认证与用户（已实现） | 5 | 2 | 3 | 0 |
-| 任务类型 | 1 | 0 | 1 | 0 |
-| 跑腿订单 | 11 | 0 | 11 | 0 |
-| 评价 | 3 | 0 | 3 | 0 |
-| 管理员 | 5 | 0 | 0 | 5 |
-| 数据统计 | 3 | 0 | 0 | 3 |
-| **合计** | **28** | **2** | **18** | **8** |
+| 模块 | 实现状态 | 接口数量 | 公开接口 | 登录接口 | 管理员接口 |
+| --- | --- | --- | --- | --- | --- |
+| 认证与用户 | 已实现 | 5 | 2 | 3 | 0 |
+| 任务类型 | 已实现 | 1 | 0 | 1 | 0 |
+| 订单 | 已实现 | 9 | 0 | 9 | 0 |
+| 评价 | 已实现 | 2 | 0 | 2 | 0 |
+| 管理员 | 设计稿 | 5 | 0 | 0 | 5 |
+| 数据统计 | 设计稿 | 3 | 0 | 0 | 3 |
+| **合计** | — | **25** | **2** | **15** | **8** |
 
 ## 当前骨架范围与后续计划
 
@@ -820,21 +862,28 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 - 后端 Maven 工程、依赖配置、启动类与 `application.yml`（数据源、MyBatis、JWT 配置）；
 - 通用基础设施：`Result`（`ok`/`fail`）、`ResultCode`、`PageResult`、`BizException`、`GlobalExceptionHandler`（含请求体解析失败 400、请求方法不支持 405）；
-- 配置与权限组件：`CorsConfig`、`PasswordEncoderConfig`（`BCryptPasswordEncoder` Bean）、`WebMvcConfig`、`JwtUtil`、`JwtInterceptor`、`@RequireRole`、`OrderStatus`；
-- 用户认证与权限模块：`UserController`（`/api/user/register`、`/api/user/login`、`/api/user/info`、`/api/user/profile`、`/api/user/runner/apply`）、`UserService` / `UserServiceImpl`、注册/登录/资料修改 DTO、`UserVO` / `LoginVO`；密码 BCrypt 加密、注册用户名唯一校验、登录校验账号状态、JWT 登录拦截、`@RequireRole` 角色校验；
-- 5 个实体类、5 个 Mapper 接口与 5 个 XML：基础 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count`，`SysUserMapper.selectByUsername`，以及 `OrderTaskMapper.updateForGrab` 抢单乐观锁；
+- 配置与权限组件：`CorsConfig`、`PasswordEncoderConfig`（`BCryptPasswordEncoder` Bean）、`WebMvcConfig`、`JacksonConfig`（LocalDateTime 序列化/反序列化）、`JwtUtil`、`JwtInterceptor`、`@RequireRole`、`OrderStatus`；
+- 用户认证与权限模块：`UserController`、`UserService` / `UserServiceImpl`、注册/登录/资料修改 DTO、`UserVO` / `LoginVO`；用户名唯一校验、BCrypt 密码、JWT 登录拦截、`@RequireRole` 角色校验；
+- 跑腿核心业务：
+  - `TaskTypeController` / `TaskTypeService`：`GET /api/task-type/list`；
+  - `OrderController` / `OrderService` / `OrderServiceImpl`：发布、我发布的、取消、确认完成、接单大厅、抢单（乐观锁）、开始配送、我接的单、订单详情；
+  - `OrderTrackService` / `OrderTrackServiceImpl`：统一封装 `recordTrack(orderId, from, to, desc)`，所有状态变更写入 `order_track`；
+  - `ReviewController` / `ReviewService` / `ReviewServiceImpl`：双向评价、重复评价防护、信用分调整、双方评价后订单变为 `REVIEWED`；
+  - 对应 DTO / VO：`OrderCreateRequest`、`CancelOrderRequest`、`ReviewCreateRequest`、`OrderListVO`、`OrderDetailVO`、`OrderTrackVO`、`ReviewVO`；
+  - 订单、评价写操作均使用 `@Transactional`，校验数据归属、角色与 `OrderStatus.canTransfer` 合法流转；
+- 5 个实体类、5 个 Mapper 接口与 5 个 XML：基础 CRUD，以及 `SysUserMapper.selectByUsername` / `addCreditScore`、`TaskTypeMapper.selectEnabledList`、`OrderTaskMapper` 的大厅/我的订单/行锁/乐观锁方法、`OrderTrackMapper.selectByOrderId`、`ReviewMapper.selectByOrderId` / `selectByOrderAndReviewer`；
 - 数据库初始化脚本 `sql/init.sql`：5 张表、主键、唯一键、外键、CHECK 约束、订单 `status` 与 `create_time` 索引，以及 3 个演示账号和 6 条任务类型数据；
 - 前端 Vite + Vue 3 工程、Element Plus / Pinia / Vue Router / Axios / ECharts 依赖、Pinia/Router/Element Plus 入口接入、Axios 实例与 `/api` 代理；
 - 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML 解析，共 28 个用例）；
-- 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、统一响应规范和系统接口设计与实现清单。
+- 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、订单/轨迹/评价核心实现、统一响应规范和系统接口设计与实现清单。
 
 尚未包含（后续迭代）：
 
-- 管理员接口：用户启用/禁用、跑腿员认证审核、全部订单与统计等；`@RequireRole({"ADMIN"})` 目前只由拦截器单测验证，尚未挂到实际管理员接口；
-- 任务类型、订单、评价、统计对应的 Controller / Service 与完整业务流程（订单状态流转、轨迹写入、抢单、双向评价等）；
-- 参数校验（Bean Validation）、动态查询条件封装、修改密码、登出/刷新令牌、服务端实时角色校验等增强能力；
-- 业务接口的自动化集成测试与更完整的测试用例；
+- 管理员接口：用户启用/禁用、跑腿员认证审核、全部订单、管理员取消订单与数据统计等；`@RequireRole({"ADMIN"})` 目前只由拦截器单测验证，尚未挂到实际管理员接口；
+- 任务类型启用/禁用状态（当前表没有该字段）、管理员维护任务类型；
+- 参数校验（Bean Validation）、登出/刷新令牌、服务端实时角色校验、订单通知/消息推送等增强能力；
+- 业务接口的自动化集成测试（当前已用临时 MySQL 做端到端验证，但未提交集成测试代码）；
 - 前端业务页面、Pinia 业务 store、API 模块、ECharts 图表页面；
-- 生产部署配置。
+- 生产部署配置与完整测试用例。
 
-建议后续按“管理员审核与用户管理 → 任务类型 → 订单发布/抢单/状态流转 → 评价 → 统计 → 前端页面联调”的顺序推进。
+建议后续按“管理员审核与用户管理 → 数据统计 → 前端页面联调 → 自动化集成测试与部署”的顺序推进。

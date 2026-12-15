@@ -54,6 +54,14 @@
         LIMIT #{offset}, #{limit}
     </select>
 
+    <select id="selectByOrderId" resultType="OrderTrack">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_track
+        WHERE order_id = #{orderId}
+        ORDER BY create_time ASC, id ASC
+    </select>
+
     <select id="count" resultType="long">
         SELECT COUNT(*)
         FROM order_track

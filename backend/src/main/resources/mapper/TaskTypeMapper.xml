@@ -48,6 +48,14 @@
         LIMIT #{offset}, #{limit}
     </select>
 
+    <!-- 当前表结构没有启用状态字段，所有任务类型都视为启用，按 sort_order 返回 -->
+    <select id="selectEnabledList" resultType="TaskType">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM task_type
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
     <select id="count" resultType="long">
         SELECT COUNT(*)
         FROM task_type

@@ -23,6 +23,11 @@ public interface OrderTaskMapper {
     OrderTask selectById(@Param("id") Long id);
 
     /**
+     * 按主键查询订单并加行锁（SELECT ... FOR UPDATE），用于取消、确认、配送、评价等状态变更事务。
+     */
+    OrderTask selectByIdForUpdate(@Param("id") Long id);
+
+    /**
      * 按主键动态更新非空字段。
      */
     int updateById(OrderTask orderTask);
@@ -39,6 +44,54 @@ public interface OrderTaskMapper {
      * 统计订单总数，配合 PageResult.total 使用。
      */
     long count();
+
+    /**
+     * 查询接单大厅：仅 PENDING 订单、排除当前用户自己发布的订单，可按任务类型筛选。
+     *
+     * @param taskTypeId        任务类型 ID，可为 null
+     * @param excludePublisherId 需要排除的发布者 ID（当前用户）
+     * @param sortBy            排序字段：reward 或 time
+     * @param sortOrder         排序方向：asc 或 desc
+     * @param offset            偏移量，从 0 开始
+     * @param limit             每页条数
+     */
+    List<OrderTask> selectHall(@Param("taskTypeId") Long taskTypeId,
+                               @Param("excludePublisherId") Long excludePublisherId,
+                               @Param("sortBy") String sortBy,
+                               @Param("sortOrder") String sortOrder,
+                               @Param("offset") int offset,
+                               @Param("limit") int limit);
+
+    /**
+     * 统计接单大厅符合条件的订单总数。
+     */
+    long countHall(@Param("taskTypeId") Long taskTypeId, @Param("excludePublisherId") Long excludePublisherId);
+
+    /**
+     * 分页查询某个发布者发布的订单，可按状态筛选，按 create_time、id 倒序。
+     */
+    List<OrderTask> selectByPublisher(@Param("publisherId") Long publisherId,
+                                      @Param("status") String status,
+                                      @Param("offset") int offset,
+                                      @Param("limit") int limit);
+
+    /**
+     * 统计某个发布者发布的订单总数。
+     */
+    long countByPublisher(@Param("publisherId") Long publisherId, @Param("status") String status);
+
+    /**
+     * 分页查询某个跑腿员接单的订单，可按状态筛选，按 create_time、id 倒序。
+     */
+    List<OrderTask> selectByRunner(@Param("runnerId") Long runnerId,
+                                   @Param("status") String status,
+                                   @Param("offset") int offset,
+                                   @Param("limit") int limit);
+
+    /**
+     * 统计某个跑腿员接单的订单总数。
+     */
+    long countByRunner(@Param("runnerId") Long runnerId, @Param("status") String status);
 
     /**
      * 抢单（乐观锁更新）。

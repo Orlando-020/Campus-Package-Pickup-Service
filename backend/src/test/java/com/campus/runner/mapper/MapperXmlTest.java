@@ -49,7 +49,19 @@ class MapperXmlTest {
             assertThat(configuration.hasStatement(namespace + ".count")).isTrue();
         }
         assertThat(configuration.hasStatement("com.campus.runner.mapper.SysUserMapper.selectByUsername")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.SysUserMapper.addCreditScore")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.TaskTypeMapper.selectEnabledList")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.selectByIdForUpdate")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.selectHall")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.countHall")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.selectByPublisher")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.countByPublisher")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.selectByRunner")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.countByRunner")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.updateForGrab")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTrackMapper.selectByOrderId")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.ReviewMapper.selectByOrderId")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.ReviewMapper.selectByOrderAndReviewer")).isTrue();
         assertThat(configuration.getMapperRegistry().hasMapper(OrderTaskMapper.class)).isTrue();
     }
 }

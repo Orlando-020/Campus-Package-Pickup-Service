@@ -28,6 +28,13 @@ public interface TaskTypeMapper {
     int updateById(TaskType taskType);
 
     /**
+     * 查询所有启用的任务类型，按 sort_order、id 升序。
+     *
+     * <p>当前 task_type 表没有启用状态字段，所有任务类型均视为启用。
+     */
+    List<TaskType> selectEnabledList();
+
+    /**
      * 分页查询任务类型列表，按 sort_order、id 升序。
      *
      * @param offset 偏移量，从 0 开始
