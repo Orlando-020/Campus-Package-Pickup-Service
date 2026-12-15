@@ -24,6 +24,11 @@ public class OrderListVO {
 
     private String publisherNickname;
 
+    /**
+     * 发布者当前信用分，用于任务大厅展示。
+     */
+    private Integer publisherCreditScore;
+
     private Long runnerId;
 
     private String runnerNickname;

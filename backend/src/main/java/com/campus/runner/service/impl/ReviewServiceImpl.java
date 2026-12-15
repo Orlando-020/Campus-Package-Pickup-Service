@@ -10,6 +10,7 @@ import com.campus.runner.enums.OrderStatus;
 import com.campus.runner.mapper.OrderTaskMapper;
 import com.campus.runner.mapper.ReviewMapper;
 import com.campus.runner.mapper.SysUserMapper;
+import com.campus.runner.service.CreditScoreService;
 import com.campus.runner.service.OrderTrackService;
 import com.campus.runner.service.ReviewService;
 import com.campus.runner.vo.ReviewVO;
@@ -43,6 +44,7 @@ public class ReviewServiceImpl implements ReviewService {
     private final ReviewMapper reviewMapper;
     private final OrderTaskMapper orderTaskMapper;
     private final SysUserMapper sysUserMapper;
+    private final CreditScoreService creditScoreService;
     private final OrderTrackService orderTrackService;
 
     @Override
@@ -112,8 +114,8 @@ public class ReviewServiceImpl implements ReviewService {
             throw new BizException(ResultCode.CONFLICT, "您已评价过该订单，不能重复评价");
         }
 
-        // 被评人信用分按 (score - 3) 增减，SQL 中使用 GREATEST 保证不低于 0
-        sysUserMapper.addCreditScore(revieweeId, request.getScore() - 3);
+        // 被评人信用分规则（score - 3）统一由 CreditScoreService 处理
+        creditScoreService.applyReviewCredit(revieweeId, request.getScore());
 
         List<Review> orderReviews = reviewMapper.selectByOrderId(orderId);
         if (orderReviews.size() == REVIEWS_FOR_BOTH_SIDES) {

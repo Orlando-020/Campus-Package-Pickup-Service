@@ -103,6 +103,19 @@ function handleSizeChange(size) {
   loadOrders()
 }
 
+function creditTone(score) {
+  if (score === null || score === undefined) {
+    return ''
+  }
+  if (score >= 90) {
+    return 'credit-high'
+  }
+  if (score >= 60) {
+    return 'credit-medium'
+  }
+  return 'credit-low'
+}
+
 function getGrabTip() {
   if (isPendingCertification.value) {
     return '跑腿员认证审核中，请耐心等待管理员审核'
@@ -252,6 +265,13 @@ onMounted(async () => {
             <span>
               <el-icon><User /></el-icon>
               发布者：{{ order.publisherNickname || '—' }}
+            </span>
+            <span>
+              <el-icon><Star /></el-icon>
+              发布者信用分：
+              <strong class="credit-score" :class="creditTone(order.publisherCreditScore)">
+                {{ order.publisherCreditScore ?? '—' }}
+              </strong>
             </span>
           </div>
 
@@ -441,6 +461,23 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.credit-score {
+  font-weight: 700;
+  color: #374151;
+}
+
+.credit-score.credit-high {
+  color: #15803d;
+}
+
+.credit-score.credit-medium {
+  color: #b45309;
+}
+
+.credit-score.credit-low {
+  color: #b91c1c;
 }
 
 .card-footer {

@@ -12,6 +12,7 @@ import com.campus.runner.mapper.OrderTaskMapper;
 import com.campus.runner.mapper.OrderTrackMapper;
 import com.campus.runner.mapper.SysUserMapper;
 import com.campus.runner.mapper.TaskTypeMapper;
+import com.campus.runner.service.CreditScoreService;
 import com.campus.runner.service.OrderService;
 import com.campus.runner.service.OrderTrackService;
 import com.campus.runner.vo.OrderDetailVO;
@@ -68,6 +69,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderTrackService orderTrackService;
     private final TaskTypeMapper taskTypeMapper;
     private final SysUserMapper sysUserMapper;
+    private final CreditScoreService creditScoreService;
 
     @Override
     @Transactional
@@ -174,6 +176,7 @@ public class OrderServiceImpl implements OrderService {
         }
 
         updateStatus(orderId, OrderStatus.CANCELLED);
+        creditScoreService.applyCancelPenalty(userId, from);
         orderTrackService.recordTrack(orderId, from, OrderStatus.CANCELLED, description);
         return buildDetail(getRequiredOrder(orderId));
     }
@@ -467,6 +470,7 @@ public class OrderServiceImpl implements OrderService {
             SysUser publisher = userCache.computeIfAbsent(order.getPublisherId(), id -> sysUserMapper.selectById(id));
             if (publisher != null) {
                 vo.setPublisherNickname(publisher.getNickname());
+                vo.setPublisherCreditScore(publisher.getCreditScore());
             }
         }
         if (order.getRunnerId() != null) {

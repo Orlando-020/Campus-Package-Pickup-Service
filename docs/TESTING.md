@@ -6,9 +6,9 @@
 
 | 测试层次 | 范围 | 结果 |
 | --- | --- | --- |
-| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 18 个集成测试通过 |
+| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 20 个集成测试通过 |
 | 原有后端单元测试 | Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML | 28 个测试通过 |
-| 完整后端测试套件 | `mvn test` / `mvn clean package` | **46 个测试通过** |
+| 完整后端测试套件 | `mvn test` / `mvn clean package` | **48 个测试通过** |
 | 真实 MySQL 接口回归 | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷 |
 
 本轮功能回归以真实 MySQL 上的 HTTP 接口测试为主；前端页面未进行浏览器人工点击回归（本轮未新增前端自动化测试）。
@@ -18,6 +18,8 @@
 > 2026-12-15 补充：新增图片上传接口后，通过 `UploadIntegrationTest` 覆盖 multipart 上传、静态访问和订单照片回填，并在真实 MySQL 上完成临时 `upload` 目录的实机验证（上传、落盘、URL 访问、发单/配送照片回填）；下方第 3 节手工用例表仍保留上一轮 39 条接口回归记录。
 >
 > 2026-12-15 补充：新增超时订单自动取消功能后，`OrderTimeoutIntegrationTest` 覆盖到期取消、轨迹写入、宽限期内不取消和非目标状态保护，并在真实 MySQL 上通过短间隔 `@Scheduled` 调度实机验证自动取消与系统轨迹。
+>
+> 2026-12-15 补充：新增信用分规则后，`CreditScoreIntegrationTest` 覆盖取消/超时扣分与大厅 `publisherCreditScore`；真实 MySQL 实机验证还确认了取消 ACCEPTED、取消 PENDING、超时自动取消后的信用分变化及大厅展示同步更新。
 
 ## 2. 后端 JUnit + MockMvc 集成测试
 
@@ -60,6 +62,8 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `OrderTimeoutIntegrationTest` | `expiredPendingAndAcceptedOrdersShouldBeAutoCancelledWithTracks` | 超过 `expect_time + X` 的 PENDING/ACCEPTED 订单自动取消，写入系统轨迹，operator_id 为空，重复扫描幂等 |
 | `OrderTimeoutIntegrationTest` | `ordersWithinGracePeriodShouldRemainOpen` | 尚在宽限期内的订单不会被自动取消 |
 | `OrderTimeoutIntegrationTest` | `deliveringOrderShouldNotBeAutoCancelled` | DELIVERING 等非 PENDING/ACCEPTED 状态不会被自动取消 |
+| `CreditScoreIntegrationTest` | `manualCancelShouldDeductCreditAndHallShouldExposePublisherCreditScore` | 发布方取消 ACCEPTED 扣 2 分、取消 PENDING 扣 1 分，接单跑腿员不因发布方取消被扣分；大厅返回更新后的 `publisherCreditScore` |
+| `CreditScoreIntegrationTest` | `timeoutAutoCancelShouldDeductPublisherAndRunnerCredit` | PENDING 超时发布方扣 2 分；ACCEPTED 超时发布方再扣 2 分、接单跑腿员扣 5 分；重复扫描不重复扣分 |
 | `ReviewIntegrationTest` | `twoWayReviewShouldMarkOrderReviewedAndUpdateCreditScore` | 双向评价后订单变为 REVIEWED、双方信用分按 score-3 变化、评价只允许参与者在 DONE 状态下提交 |
 
 并发测试使用 `CountDownLatch` 让两个线程同时发起 MockMvc 抢单请求，通过订单表的 `version`
@@ -75,10 +79,10 @@ mvn test
 仅运行新增集成测试：
 
 ```bash
-mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest test
+mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest,CreditScoreIntegrationTest test
 ```
 
-当前 `mvn clean package` 已运行完整测试套件并全部通过（46/46）。
+当前 `mvn clean package` 已运行完整测试套件并全部通过（48/48）。
 
 ## 3. 功能/手工测试用例表
 

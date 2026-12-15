@@ -11,6 +11,7 @@
 - **配送**：接单跑腿员开始配送并可上传送达照片，发布方可实时查看订单时间线、凭证照片和状态；
 - **完成**：配送完成后由发布方确认订单完成（`DONE`）；
 - **评价**：发布方与跑腿员互相评价，系统按评分调整双方信用分；双方均完成评价后订单进入 `REVIEWED` 终态。
+- **信用分**：好评加分、差评扣分；用户取消和超时自动取消按规则扣分，任务大厅展示发布者当前信用分。
 - **超时自动取消**：Spring `@Scheduled` 定时任务扫描超过期望完成时间 + X 仍停留在 `PENDING`/`ACCEPTED` 的订单，自动置为 `CANCELLED` 并追加系统轨迹。
 
 平台采用**三角色 RBAC**：
@@ -326,6 +327,8 @@ WHERE id = #{id}
 
 正常流程示例：发布方给跑腿员 5 星，跑腿员信用分从 100 变为 102；跑腿员给发布方 1 星，发布方信用分从 100 变为 98；订单最终状态为 `REVIEWED`。
 
+评价产生的信用分只是信用分体系的一部分；取消、超时场景的扣分规则以及任务大厅信用分展示见“8. 信用分规则与任务大厅展示”。
+
 ### 6. 图片上传与凭证照片
 
 订单支持上传快递单/取件凭证照片和送达照片，图片必须通过独立的 multipart 接口上传，订单接口只保存图片 URL。这样做既避免在订单接口中混入文件流的复杂处理，也便于前端先上传、预览，再提交订单。
@@ -445,10 +448,44 @@ LIMIT #{limit}
 - `OrderTimeoutCancelJob` 中的 `@Scheduled` 方法只负责调度、异常隔离和日志；实际业务在 `OrderTimeoutServiceImpl.cancelExpiredOrders()` 中，方法使用 `@Transactional(isolation = READ_COMMITTED)`，订单状态更新与轨迹写入处于同一事务；
 - `SchedulingConfig` 通过 `app.order.auto-cancel.enabled` 控制是否注册 `@EnableScheduling`；测试 profile 中该值为 `false`，测试直接调用 `OrderTimeoutService`，避免定时任务干扰测试数据；真实运行时默认开启；
 - 行锁与二次校验避免与抢单、开始配送等并发操作冲突；单次处理上限为 200 单，剩余订单在下一轮调度继续处理；
+- 超时自动取消同时执行信用分扣减：发布方 -2 分；若订单为 `ACCEPTED`，接单跑腿员另 -5 分（完整规则见下一节）；
 - 已取消、配送中、已完成、已评价等非候选状态不会因该任务改变；
 - 自动取消属于后台行为，不新增 HTTP 接口。答辩演示时可将 `initial-delay-ms`、`fixed-delay-ms` 临时调小，或使用较短的 `grace-minutes` 观察执行效果。
 
 **验证方式**：`OrderTimeoutIntegrationTest` 覆盖 `PENDING`/`ACCEPTED` 到期自动取消、写入系统轨迹、`operator_id` 为空、宽限期内不取消、`DELIVERING` 不取消以及重复扫描幂等；此外在真实 MySQL 上以短调度间隔验证了 `@Scheduled` 自动执行。
+
+### 8. 信用分规则与任务大厅展示
+
+信用分保存在 `sys_user.credit_score`，默认 100，最低 0。所有变化由 `CreditScoreService` 统一处理，并与对应订单操作处于同一事务。
+
+| 场景 | 变化对象 | 信用分变化 |
+| --- | --- | --- |
+| 评价 5 星（好评） | 被评人 | +2 |
+| 评价 4 星（好评） | 被评人 | +1 |
+| 评价 3 星（中评） | 被评人 | 0 |
+| 评价 2 星（差评） | 被评人 | -1 |
+| 评价 1 星（差评） | 被评人 | -2 |
+| 发布方取消 PENDING 订单 | 发布方 | -1 |
+| 发布方取消 ACCEPTED 订单 | 发布方 | -2 |
+| 超时自动取消 PENDING 订单 | 发布方 | -2 |
+| 超时自动取消 ACCEPTED 订单 | 发布方、接单跑腿员 | 发布方 -2，接单跑腿员 -5 |
+
+设计说明：
+
+- 评价规则沿用 `score - 3`，通过 `CreditScoreService.applyReviewCredit` 统一执行，好评和差评都会直接影响被评人信用分；
+- 发布方手动取消订单时由 `OrderServiceImpl.cancel` 调用 `CreditScoreService.applyCancelPenalty`；超时自动取消时由 `OrderTimeoutServiceImpl.cancelExpiredOrders` 调用 `CreditScoreService.applyTimeoutPenalty`；
+- 信用分更新使用 `SysUserMapper.xml` 中的原子 SQL `GREATEST(0, credit_score + #{delta})`，避免并发覆盖，并把最低分限制为 0；
+- 信用分扣减与订单状态更新、轨迹写入处于同一事务，任一步失败都会整体回滚；重复扫描已取消订单不会重复扣分；
+- 用户当前信用分可通过 `GET /api/user/info` 的 `creditScore` 字段查看，管理员用户列表也包含 `creditScore`。
+
+**任务大厅展示**：
+
+- `OrderListVO` 新增 `publisherCreditScore` 字段，由 `OrderServiceImpl.fillOrderListFields` 在组装订单摘要时从发布者用户记录回填；
+- 任务大厅、我的订单、管理员订单总览以及订单详情都会返回该字段（无需新增 HTTP 接口）；
+- 前端 `Hall.vue` 在任务卡片的发布者信息旁展示“发布者信用分”，并按分数显示颜色：90 分及以上绿色、60～89 分橙色、60 分以下红色；
+- 信用分作为公开信息，帮助跑腿员在抢单前评估发布者；大厅仍不返回联系方式、备注等敏感字段。
+
+**验证**：`CreditScoreIntegrationTest` 验证手动取消按状态扣分、大厅返回 `publisherCreditScore`、超时自动取消对发布方和接单跑腿员扣分；`ReviewIntegrationTest` 验证 5 星好评 +2、1 星差评 -2。真实 MySQL 实机验证也确认了：取消 ACCEPTED 后发布方 100→98、再取消 PENDING 后 98→97、大厅展示 `publisherCreditScore=97`；随后两个超时订单被定时任务自动取消，发布方 97→93、接单跑腿员 100→95，大厅展示更新后的 93。
 
 ## 五、目录结构树
 
@@ -475,7 +512,7 @@ campus-runner/
 │       │   │   │   └── JwtInterceptor.java      # JWT 解析、用户属性注入、@RequireRole 校验
 │       │   │   ├── mapper/                      # MyBatis Mapper 接口（含 StatsMapper）
 │       │   │   ├── service/
-│       │   │   │   └── impl/                    # 业务实现：状态机、乐观锁、评价、统计、图片上传、超时取消等
+│       │   │   │   └── impl/                    # 业务实现：状态机、乐观锁、评价、统计、图片上传、超时取消、信用分等
 │       │   │   ├── task/
 │       │   │   │   └── OrderTimeoutCancelJob.java # @Scheduled 超时订单自动取消
 │       │   │   ├── util/
@@ -488,7 +525,7 @@ campus-runner/
 │           ├── java/com/campus/runner/
 │           │   ├── common/                      # Result、PageResult、BizException 等单元测试
 │           │   ├── enums/                       # OrderStatus 状态机单元测试
-│           │   ├── integration/                 # Auth/Order/Review/Upload/OrderTimeout MockMvc 集成测试
+│           │   ├── integration/                 # Auth/Order/Review/Upload/OrderTimeout/CreditScore 集成测试
 │           │   ├── interceptor/                 # JwtInterceptor 测试
 │           │   ├── mapper/                      # Mapper XML 结构检查
 │           │   └── util/                        # JwtUtil 测试
@@ -631,7 +668,7 @@ cd frontend
 npm run build
 ```
 
-当前后端完整测试套件共 46 个用例（28 个单元测试 + 18 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双向评价与信用分、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
+当前后端完整测试套件共 48 个用例（28 个单元测试 + 20 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双向评价与信用分、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信用分展示。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 八、默认测试账号
 
@@ -678,7 +715,7 @@ npm run build
 | 任务类型 | GET | `/api/task-type/list` | 查询任务类型列表，供发单页和筛选使用 | 登录用户 |
 | 文件上传 | POST | `/api/upload/image` | multipart 上传图片，字段 `file`；仅支持 JPG/PNG/GIF/WebP、单张最多 5MB，保存到本地上传目录并返回 URL | 登录用户 |
 | 订单 | POST | `/api/order` | 发布订单，初始状态为 PENDING，并写入创建轨迹；可传 `waybill_photo` 保存快递单照片 URL | USER、RUNNER |
-| 订单 | GET | `/api/order/hall` | 任务大厅：仅返回 PENDING 且排除自己发布的订单，支持 `task_type_id`、`sortBy`、`sortOrder`、分页 | 登录用户 |
+| 订单 | GET | `/api/order/hall` | 任务大厅：仅返回 PENDING 且排除自己发布的订单，支持 `task_type_id`、`sortBy`、`sortOrder`、分页；每条订单包含 `publisherCreditScore` | 登录用户 |
 | 订单 | GET | `/api/order/my-published` | 查询我发布的订单，支持状态筛选和分页 | USER、RUNNER |
 | 订单 | GET | `/api/order/my-taken` | 查询我接的单，支持状态筛选和分页 | RUNNER（已认证且启用） |
 | 订单 | GET | `/api/order/{id}` | 订单详情、轨迹和评价信息 | 登录用户（发布方、接单方或 ADMIN） |
@@ -703,6 +740,8 @@ npm run build
 
 本期新增的超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口；因此上述接口设计清单仍为 28 个，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
 
+信用分字段 `publisherCreditScore` 已补充到任务大厅及订单列表/详情返回对象中，字段值由服务端实时读取 `sys_user.credit_score`；用户自身信用分仍通过 `GET /api/user/info` 的 `creditScore` 返回，接口数量和路径不变。
+
 ## 十、功能截图占位
 
 截图建议统一存放到 `docs/screenshots/`，尺寸建议 1440×900 或 1280×800，浏览器缩放 100%，优先使用演示账号，避免截入真实个人信息。以下每张图为占位说明，提交前替换为实际运行截图并在图下方保留图注。
@@ -715,7 +754,7 @@ npm run build
 
 > **图 2　任务大厅**（建议文件：`docs/screenshots/02-hall.png`）
 >
-> 说明：展示任务类型 Tab、按“最新发布/报酬最高”排序、订单卡片（取送地址、赏金、期望时间）、抢单按钮和分页；可用未认证用户演示“先申请跑腿员”的提示。
+> 说明：展示任务类型 Tab、按“最新发布/报酬最高”排序、订单卡片（取送地址、赏金、期望时间、发布者信用分）、抢单按钮和分页；可用未认证用户演示“先申请跑腿员”的提示。
 >
 > 截图占位：待补充实际截图。
 

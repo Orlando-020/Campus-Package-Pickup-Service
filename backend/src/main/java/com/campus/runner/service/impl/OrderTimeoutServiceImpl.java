@@ -3,6 +3,7 @@ package com.campus.runner.service.impl;
 import com.campus.runner.entity.OrderTask;
 import com.campus.runner.enums.OrderStatus;
 import com.campus.runner.mapper.OrderTaskMapper;
+import com.campus.runner.service.CreditScoreService;
 import com.campus.runner.service.OrderTimeoutService;
 import com.campus.runner.service.OrderTrackService;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,13 +29,16 @@ public class OrderTimeoutServiceImpl implements OrderTimeoutService {
 
     private final OrderTaskMapper orderTaskMapper;
     private final OrderTrackService orderTrackService;
+    private final CreditScoreService creditScoreService;
     private final long graceMinutes;
 
     public OrderTimeoutServiceImpl(OrderTaskMapper orderTaskMapper,
                                    OrderTrackService orderTrackService,
+                                   CreditScoreService creditScoreService,
                                    @Value("${app.order.auto-cancel.grace-minutes:30}") long graceMinutes) {
         this.orderTaskMapper = orderTaskMapper;
         this.orderTrackService = orderTrackService;
+        this.creditScoreService = creditScoreService;
         this.graceMinutes = graceMinutes;
     }
 
@@ -73,6 +77,7 @@ public class OrderTimeoutServiceImpl implements OrderTimeoutService {
                 continue;
             }
             orderTrackService.recordTrack(orderId, from, OrderStatus.CANCELLED, description);
+            creditScoreService.applyTimeoutPenalty(order.getPublisherId(), order.getRunnerId(), from);
             cancelled++;
         }
         return cancelled;
