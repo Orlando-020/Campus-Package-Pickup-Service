@@ -1,0 +1,157 @@
+package com.campus.runner.integration;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DisplayName("订单与并发 MockMvc 集成测试")
+class OrderIntegrationTest extends BaseIntegrationTest {
+
+    @Test
+    @DisplayName("发单 → 任务大厅可见 → 抢单成功的正常流程")
+    void publishHallGrabShouldCompleteNormalFlow() throws Exception {
+        Session publisher = login("student", "student123");
+        Session runner = login("runner01", "runner123");
+
+        JsonNode order = publishDefaultOrder(publisher.token());
+        long orderId = order.path("id").asLong();
+        assertThat(order.path("status").asText()).isEqualTo("PENDING");
+        assertThat(order.path("publisherId").asLong()).isEqualTo(publisher.userId());
+        assertThat(order.path("tracks").size()).isEqualTo(1);
+        assertThat(order.path("tracks").get(0).path("description").asText()).isEqualTo("创建");
+        assertThat(order.path("tracks").get(0).path("toStatus").asText()).isEqualTo("PENDING");
+
+        JsonNode hall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", runner.token()));
+        assertThat(hall.path("total").asLong()).isEqualTo(1);
+        assertThat(hall.path("list").size()).isEqualTo(1);
+        JsonNode hallItem = hall.path("list").get(0);
+        assertThat(hallItem.path("id").asLong()).isEqualTo(orderId);
+        assertThat(hallItem.has("contact")).isFalse();
+        assertThat(hallItem.has("remark")).isFalse();
+
+        JsonNode grabbed = expectOk(putJson("/api/order/" + orderId + "/grab", runner.token(), null));
+        assertThat(grabbed.path("status").asText()).isEqualTo("ACCEPTED");
+        assertThat(grabbed.path("runnerId").asLong()).isEqualTo(runner.userId());
+        assertThat(grabbed.path("version").asInt()).isEqualTo(1);
+        assertThat(grabbed.path("tracks").size()).isEqualTo(2);
+        JsonNode grabTrack = grabbed.path("tracks").get(1);
+        assertThat(grabTrack.path("description").asText()).isEqualTo("抢单成功");
+        assertThat(grabTrack.path("fromStatus").asText()).isEqualTo("PENDING");
+        assertThat(grabTrack.path("toStatus").asText()).isEqualTo("ACCEPTED");
+        assertThat(grabTrack.path("operatorId").asLong()).isEqualTo(runner.userId());
+
+        assertThat(orderStatus(orderId)).isEqualTo("ACCEPTED");
+        Long dbRunnerId = jdbcTemplate.queryForObject(
+                "SELECT runner_id FROM order_task WHERE id = ?", Long.class, orderId);
+        assertThat(dbRunnerId).isEqualTo(runner.userId());
+    }
+
+    @Test
+    @DisplayName("两个跑腿员并发抢同一订单时只有一个成功（乐观锁）")
+    void concurrentGrabOnlyOneRunnerShouldSucceed() throws Exception {
+        Session publisher = login("student", "student123");
+        Session runner1 = login("runner01", "runner123");
+        Session runner2 = login("runner02", "runner123");
+        long orderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<MvcResult> first = executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return putJson("/api/order/" + orderId + "/grab", runner1.token(), null);
+            });
+            Future<MvcResult> second = executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return putJson("/api/order/" + orderId + "/grab", runner2.token(), null);
+            });
+
+            try {
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+                MvcResult result1 = first.get(15, TimeUnit.SECONDS);
+                MvcResult result2 = second.get(15, TimeUnit.SECONDS);
+
+                List<Integer> httpStatuses = List.of(
+                        result1.getResponse().getStatus(),
+                        result2.getResponse().getStatus());
+                assertThat(httpStatuses).containsExactlyInAnyOrder(200, 409);
+
+                boolean firstWon = result1.getResponse().getStatus() == 200;
+                MvcResult successResult = firstWon ? result1 : result2;
+                MvcResult conflictResult = firstWon ? result2 : result1;
+                long winnerId = firstWon ? runner1.userId() : runner2.userId();
+
+                JsonNode accepted = expectOk(successResult);
+                assertThat(accepted.path("status").asText()).isEqualTo("ACCEPTED");
+                assertThat(accepted.path("runnerId").asLong()).isEqualTo(winnerId);
+                expectError(conflictResult, 409, "手慢了已被抢");
+
+                assertThat(orderStatus(orderId)).isEqualTo("ACCEPTED");
+                Long dbRunnerId = jdbcTemplate.queryForObject(
+                        "SELECT runner_id FROM order_task WHERE id = ?", Long.class, orderId);
+                assertThat(dbRunnerId).isEqualTo(winnerId);
+                Integer version = jdbcTemplate.queryForObject(
+                        "SELECT version FROM order_task WHERE id = ?", Integer.class, orderId);
+                assertThat(version).isEqualTo(1);
+                Integer acceptedTrackCount = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM order_track WHERE order_id = ? AND to_status = 'ACCEPTED'",
+                        Integer.class, orderId);
+                assertThat(acceptedTrackCount).isEqualTo(1);
+            } finally {
+                start.countDown();
+                executor.shutdownNow();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("非法状态流转：PENDING 直接确认完成返回 409")
+    void pendingOrderConfirmShouldBeRejected() throws Exception {
+        Session publisher = login("student", "student123");
+        long orderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+
+        expectError(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null),
+                409, "当前订单状态不允许确认完成");
+
+        assertThat(orderStatus(orderId)).isEqualTo("PENDING");
+        Integer trackCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM order_track WHERE order_id = ?", Integer.class, orderId);
+        assertThat(trackCount).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("越权：A 用户取消或确认 B 用户发布的订单会被拒绝")
+    void otherUserCannotCancelOrConfirmPublisherOrder() throws Exception {
+        Session publisher = login("student", "student123");
+        Session otherUser = login("student2", "student123");
+        Session runner = login("runner01", "runner123");
+
+        long pendingOrderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+        expectError(putJson("/api/order/" + pendingOrderId + "/cancel", otherUser.token(), null),
+                403, "只能操作自己发布的订单");
+        assertThat(orderStatus(pendingOrderId)).isEqualTo("PENDING");
+
+        long deliveringOrderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+        expectOk(putJson("/api/order/" + deliveringOrderId + "/grab", runner.token(), null));
+        expectOk(putJson("/api/order/" + deliveringOrderId + "/deliver", runner.token(), null));
+        assertThat(orderStatus(deliveringOrderId)).isEqualTo("DELIVERING");
+
+        expectError(putJson("/api/order/" + deliveringOrderId + "/confirm", otherUser.token(), null),
+                403, "只能由发布者确认完成");
+        assertThat(orderStatus(deliveringOrderId)).isEqualTo("DELIVERING");
+    }
+}

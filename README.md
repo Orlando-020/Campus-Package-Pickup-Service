@@ -2,7 +2,7 @@
 
 前后端分离的校园跑腿代取平台课程项目。后端使用 Spring Boot + MyBatis + MySQL，前端使用 Vue 3 + Vite + Element Plus。
 
-> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施、**用户认证与权限模块**、**跑腿核心业务**（任务类型、订单发布/大厅/抢单/配送/确认/取消、订单轨迹、双向评价与信用分）、**管理员模块**（用户管理、跑腿员审核、全平台订单总览和数据统计），以及**前端业务页面**（Vite + Vue 3 + Element Plus：登录注册、任务大厅、发单、订单详情/轨迹/评价、我的订单、管理员侧边菜单、用户管理、跑腿员审核、订单总览和 ECharts 数据看板）。
+> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施、**用户认证与权限模块**、**跑腿核心业务**（任务类型、订单发布/大厅/抢单/配送/确认/取消、订单轨迹、双向评价与信用分）、**管理员模块**（用户管理、跑腿员审核、全平台订单总览和数据统计）、**前端业务页面**（Vite + Vue 3 + Element Plus：登录注册、任务大厅、发单、订单详情/轨迹/评价、我的订单、管理员侧边菜单、用户管理、跑腿员审核、订单总览和 ECharts 数据看板），以及**后端单元测试与 MockMvc 集成测试**。
 
 ## 技术栈
 
@@ -13,6 +13,7 @@
 | 构建工具 | Maven | 3.9+ |
 | 持久层 | MyBatis Spring Boot Starter | 3.0.5 |
 | 数据库 | MySQL | 8.0.16+（使用 CHECK 约束） |
+| 测试数据库（仅测试） | H2（MySQL 兼容模式） | 由 Spring Boot BOM 管理 |
 | JWT | JJWT（api / impl / jackson） | 0.12.7 |
 | 密码加密 | spring-security-crypto（仅 BCrypt） | 由 Spring Boot BOM 管理 |
 | 辅助库 | Lombok、commons-lang3 | 由 Spring Boot BOM 管理 |
@@ -143,20 +144,28 @@ campus-runner/
 │       │           ├── SysUserMapper.xml
 │       │           └── TaskTypeMapper.xml
 │       └── test/
-│           └── java/com/campus/runner/
-│               ├── common/
-│               │   ├── BizExceptionTest.java
-│               │   ├── GlobalExceptionHandlerTest.java
-│               │   ├── PageResultTest.java
-│               │   └── ResultTest.java
-│               ├── enums/
-│               │   └── OrderStatusTest.java
-│               ├── interceptor/
-│               │   └── JwtInterceptorTest.java
-│               ├── mapper/
-│               │   └── MapperXmlTest.java
-│               └── util/
-│                   └── JwtUtilTest.java
+│           ├── java/com/campus/runner/
+│           │   ├── common/
+│           │   │   ├── BizExceptionTest.java
+│           │   │   ├── GlobalExceptionHandlerTest.java
+│           │   │   ├── PageResultTest.java
+│           │   │   └── ResultTest.java
+│           │   ├── enums/
+│           │   │   └── OrderStatusTest.java
+│           │   ├── integration/
+│           │   │   ├── AuthIntegrationTest.java
+│           │   │   ├── BaseIntegrationTest.java
+│           │   │   ├── OrderIntegrationTest.java
+│           │   │   └── ReviewIntegrationTest.java
+│           │   ├── interceptor/
+│           │   │   └── JwtInterceptorTest.java
+│           │   ├── mapper/
+│           │   │   └── MapperXmlTest.java
+│           │   └── util/
+│           │       └── JwtUtilTest.java
+│           └── resources/
+│               ├── application-test.yml
+│               └── schema-test.sql
 ├── frontend/
 │   ├── .gitignore
 │   ├── index.html
@@ -201,6 +210,8 @@ campus-runner/
 │       ├── App.vue
 │       ├── main.js
 │       └── style.css
+├── docs/
+│   └── TESTING.md
 ├── sql/
 │   └── init.sql
 ├── .gitignore
@@ -211,7 +222,7 @@ campus-runner/
 
 | 路径 | 作用 |
 | --- | --- |
-| `backend/pom.xml` | Maven 工程配置：Spring Boot、Java 21、MyBatis、MySQL、Lombok、JJWT、BCrypt、commons-lang3 |
+| `backend/pom.xml` | Maven 工程配置：Spring Boot、Java 21、MyBatis、MySQL、Lombok、JJWT、BCrypt、commons-lang3；测试作用域引入 H2 |
 | `backend/src/main/java/com/campus/runner/CampusRunnerApplication.java` | Spring Boot 启动类，通过 `@MapperScan` 扫描 `com.campus.runner.mapper` |
 | `backend/.../annotation/` | 自定义注解：`@RequireRole` 角色权限注解 |
 | `backend/.../common/` | 通用组件：`Result<T>` 统一响应、`ResultCode` 响应码、`PageResult<T>` 分页结果、`BizException` 业务异常、`GlobalExceptionHandler` 全局异常处理 |
@@ -227,7 +238,7 @@ campus-runner/
 | `backend/.../vo/` | 返回给前端的视图对象：`UserVO`、`LoginVO`、订单/轨迹/评价 VO，以及统计 VO（`StatsOverviewVO`、`TaskTypeDistVO`、`DailyOrderVO`、`RunnerRankVO`）；不包含密码 |
 | `backend/src/main/resources/application.yml` | 端口、数据源（默认 `campus_runner`，root/123456）、MyBatis、JWT（secret 与 expire=86400000）配置 |
 | `backend/src/main/resources/mapper/` | 6 个 Mapper XML：基础 CRUD、订单抢单乐观锁、管理员用户/订单筛选，以及 `StatsMapper.xml` 中的 COUNT / GROUP BY / DATE(create_time) 聚合 SQL |
-| `backend/src/test/` | 后端单元测试：统一响应、分页、业务异常、全局异常处理、订单状态流转、JWT 工具、登录拦截器与角色权限、Mapper XML 解析 |
+| `backend/src/test/` | 后端测试：28 个单元测试，以及 11 个 `@SpringBootTest + @AutoConfigureMockMvc` 集成测试；`integration/` 下含认证/权限、订单/并发、评价测试，`resources/` 下含 H2 测试 profile 与测试 schema |
 | `frontend/` | Vue 3 + Vite 前端工程（Element Plus 按需引入、图标全局注册、ECharts 数据看板） |
 | `frontend/src/main.js` | 应用入口：全局注册图标，安装 Pinia 与 Vue Router；引入 ElMessage/ElMessageBox 样式，Element Plus 组件由 Vite 插件按需加载 |
 | `frontend/src/App.vue` | 根组件：使用 `el-config-provider` 设置中文 locale，内部渲染 `<router-view />` |
@@ -242,6 +253,7 @@ campus-runner/
 | `frontend/vite.config.js` | Vue 插件、Element Plus 自动按需引入、`@` 路径别名、5173 端口与 `/api` → `http://localhost:8080`（`changeOrigin: true`）代理 |
 | `frontend/public/` | 原样拷贝到构建产物的静态文件（当前为 favicon） |
 | `sql/init.sql` | 数据库初始化脚本：创建 `campus_runner`、5 张业务表、索引、外键、CHECK 约束和预置数据 |
+| `docs/TESTING.md` | 测试说明：MockMvc 集成测试、39 条功能/手工测试用例实际结果、潜在 bug 清单与修复建议 |
 | `.gitignore` | 忽略 `backend/target/`、`frontend/node_modules/`、`frontend/dist/`、日志、IDE 目录、环境变量文件和本地缓存 |
 
 `package-info.java` 用于说明各包职责；前后端业务页面已接通，个人信息编辑等增强功能仍可继续迭代。
@@ -1111,6 +1123,15 @@ LIMIT #{limit};
 | 数据统计 | 已实现 | 4 | 0 | 0 | 4 |
 | **合计** | — | **27** | **2** | **15** | **10** |
 
+> 接口的统一响应断言、MockMvc 集成测试与 39 条真实 MySQL 功能/手工回归用例的结果见 [docs/TESTING.md](docs/TESTING.md)。
+
+## 测试
+
+- 完整后端测试：`cd backend && mvn test`（`mvn clean package` 会执行同一套测试），当前 **39 个测试通过**（28 个原有单元测试 + 11 个新增集成测试）。
+- 新增集成测试位于 `backend/src/test/java/com/campus/runner/integration/`，使用 `test` profile、H2 的 MySQL 兼容模式与 `schema-test.sql`，不需要外部 MySQL；覆盖注册/登录/JWT 解析、401/403、发单 → 任务大厅 → 抢单、并发乐观锁抢单、非法状态流转、越权取消/确认、双向评价与信用分。
+- 真实 MySQL 接口回归共执行 39 条功能/手工用例：36 条通过，3 条确认缺陷（降级管理员的旧 token 仍可访问管理端、后端缺少密码最小长度校验、非法参数类型返回 500）。完整用例表、实际结果以及 BUG-04 至 BUG-08 等潜在问题的修复建议见 [docs/TESTING.md](docs/TESTING.md)。
+- 前端自动化测试尚未加入；前端验证以 `npm run build` 与开发服务器冒烟为主。
+
 ## 当前骨架范围与后续计划
 
 已包含：
@@ -1144,7 +1165,8 @@ LIMIT #{limit};
   - 管理端页面：`views/admin/Dashboard.vue`（指标卡 + ECharts 任务类型饼图、近 7 天订单折线图、跑腿员排行柱状图）、`views/admin/UserManage.vue`（用户搜索、启禁用、改角色）、`views/admin/RunnerAudit.vue`（审核通过/驳回）、`views/admin/OrderOverview.vue`（订单总览与筛选）；
   - 路由 `/login`、`/register`、`/hall`、`/publish`、`/order/:id`、`/my`、`/admin/dashboard`、`/admin/users`、`/admin/runner-audit`、`/admin/orders`，含未登录跳转和 `/admin/*` 的 `ADMIN` 角色校验；
   - Vite 开发服务器 `/api` → `http://localhost:8080` 代理（`changeOrigin: true`）；已执行 `npm run build` 验证生产构建通过；
-- 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML 解析，共 28 个用例；Mapper XML 测试已覆盖管理端新增语句）；
+- 后端测试（共 39 个用例）：28 个原有单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML 解析）+ 11 个 MockMvc 集成测试（认证/权限、订单/并发、越权、双向评价），已通过 `mvn clean package` 验证；
+- 测试文档 `docs/TESTING.md`：覆盖真实 MySQL 接口回归的 39 条功能/手工用例（36 条通过、3 条确认缺陷）、实际结果及 8 项潜在问题修复建议；
 - 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、订单/轨迹/评价核心实现、管理员与统计实现说明、统一响应规范、前端业务页面与接口调用、接口设计与实现清单及统计聚合 SQL。
 
 尚未包含（后续迭代）：
@@ -1153,8 +1175,7 @@ LIMIT #{limit};
 - 管理员取消订单、管理员维护任务类型/演示数据等扩展管理接口；
 - 任务类型启用/禁用状态（当前表没有该字段）；
 - 参数校验（Bean Validation）、服务端登出/刷新令牌、服务端实时角色校验（当前 JWT 角色在重新登录后生效）、订单通知/消息推送等增强能力；
-- 业务接口的自动化集成测试（当前已用临时 MySQL 做端到端验证，但未提交集成测试代码）；
 - 前端自动化组件/端到端测试（当前以 `npm run build` 与开发服务器冒烟验证为主）；
-- 生产部署配置与完整测试用例。
+- 生产部署配置（包括 JWT 密钥、数据源凭据的外部化配置）。
 
-建议后续按“个人信息编辑与前端自动化测试 → 管理员取消订单/任务类型维护等扩展 → 自动化集成测试与生产部署”的顺序推进。
+建议后续按“修复 BUG-01 至 BUG-04 等测试确认问题 → 个人信息编辑与前端自动化测试 → 管理员取消订单/任务类型维护等扩展 → 生产部署”的顺序推进。

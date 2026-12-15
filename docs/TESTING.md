@@ -1,0 +1,139 @@
+# 校园跑腿代取平台测试说明
+
+> 测试日期：2026-12-15。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT。
+
+## 1. 测试范围与结果摘要
+
+| 测试层次 | 范围 | 结果 |
+| --- | --- | --- |
+| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 11 个集成测试通过 |
+| 原有后端单元测试 | Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML | 28 个测试通过 |
+| 完整后端测试套件 | `mvn test` / `mvn clean package` | **39 个测试通过** |
+| 真实 MySQL 接口回归 | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷 |
+
+本轮功能回归以真实 MySQL 上的 HTTP 接口测试为主；前端页面未进行浏览器人工点击回归（本轮未新增前端自动化测试）。
+所有测试请求都检查了统一响应结构 `{ "code": 状态码, "message": 信息, "data": 数据 }`；MockMvc 集成测试的
+`expectOk` / `expectError` 辅助方法同时断言 HTTP 状态码、业务 `code`、`message` 和 `data` 字段。
+
+## 2. 后端 JUnit + MockMvc 集成测试
+
+### 2.1 测试基础设施
+
+| 文件 | 说明 |
+| --- | --- |
+| `src/test/resources/application-test.yml` | test profile 数据源与 SQL 初始化配置 |
+| `src/test/resources/schema-test.sql` | H2 测试 schema，覆盖 5 张业务表、主键、外键、唯一键和 CHECK 约束 |
+| `src/test/java/com/campus/runner/integration/BaseIntegrationTest.java` | 测试基类：清理测试数据、预置用户与任务类型、登录、统一响应断言和请求辅助方法 |
+
+集成测试使用 `@SpringBootTest` + `@AutoConfigureMockMvc` + `@ActiveProfiles("test")`，每个测试方法执行前都会
+清理并重新写入固定测试数据（admin、student、student2、runner01、runner02 与 3 个任务类型），因此不依赖外部
+MySQL，也不依赖测试执行顺序。H2 仅用于自动化测试；真实 MySQL 的行为另由第 3 节接口回归验证。
+
+H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测试本身不使用 Mockito，`spring-boot-starter-test`
+中已排除 `mockito-core` 与 `mockito-junit-jupiter`，避免部分 JDK 环境因 inline mock agent 自附加失败而无法运行测试。
+
+### 2.2 测试类与覆盖场景
+
+| 测试类 | 测试方法 | 覆盖内容 |
+| --- | --- | --- |
+| `AuthIntegrationTest` | `registerShouldSucceedAndStoreBcryptPassword` | 注册成功、角色/初始状态、BCrypt 密文保存、接口不返回密码 |
+| `AuthIntegrationTest` | `duplicateUsernameShouldReturnConflict` | 用户名重复注册返回 409，数据库不新增用户 |
+| `AuthIntegrationTest` | `loginShouldReturnParsableToken` | 登录成功、tokenType、JWT 中 userId 与 role 解析、登录响应不含密码 |
+| `AuthIntegrationTest` | `wrongPasswordShouldReturnUnauthorized` | 错误密码返回 HTTP 401 与业务 code=401 |
+| `AuthIntegrationTest` | `protectedEndpointWithoutTokenShouldReturnUnauthorized` | 未带 token 访问 `/api/user/info` 与 `/api/order/hall` 返回 401 |
+| `AuthIntegrationTest` | `normalUserShouldBeForbiddenFromAdminApi` | 普通 USER 访问管理员用户列表返回 403 |
+| `OrderIntegrationTest` | `publishHallGrabShouldCompleteNormalFlow` | 发单 → 大厅可见（不含联系方式/备注）→ 抢单成功，轨迹和乐观锁版本正确 |
+| `OrderIntegrationTest` | `concurrentGrabOnlyOneRunnerShouldSucceed` | 两个跑腿员并发抢同一订单，只有一个成功、另一个返回 409，订单版本只增加一次 |
+| `OrderIntegrationTest` | `pendingOrderConfirmShouldBeRejected` | PENDING 直接 confirm 被状态机拒绝，订单和轨迹不变 |
+| `OrderIntegrationTest` | `otherUserCannotCancelOrConfirmPublisherOrder` | 非发布者取消 PENDING、确认 DELIVERING 订单均返回 403 |
+| `ReviewIntegrationTest` | `twoWayReviewShouldMarkOrderReviewedAndUpdateCreditScore` | 双向评价后订单变为 REVIEWED、双方信用分按 score-3 变化、评价只允许参与者在 DONE 状态下提交 |
+
+并发测试使用 `CountDownLatch` 让两个线程同时发起 MockMvc 抢单请求，通过订单表的 `version`
+乐观锁和条件更新保证只有一个成功，避免以顺序调用冒充并发。
+
+### 2.3 运行方式
+
+```bash
+cd backend
+mvn test
+```
+
+仅运行新增集成测试：
+
+```bash
+mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest test
+```
+
+当前 `mvn clean package` 已运行完整测试套件并全部通过（39/39）。
+
+## 3. 功能/手工测试用例表
+
+### 3.1 执行说明
+
+- 测试环境：临时 MySQL 8，执行 `sql/init.sql` 后启动后端 JAR；测试账号和订单由接口回归脚本创建。
+- 种子账号：admin/admin123（ADMIN）、student/student123（USER）、runner01/runner123（RUNNER，cert=2）。
+- 接口回归还创建了 manual_user、manual_runner2、manual_student2、manual_applicant 等测试账号。
+- 下表“实际结果”为本轮真实 MySQL 接口回归记录；“是否通过”不以预期代替实际结果。
+  `TC-BOUND-06`、`TC-BOUND-07`、`TC-PERM-08` 为已确认缺陷，分别登记为 BUG-01、BUG-02、BUG-03。
+- 编号前缀含义：`NORM` 正常流程、`EXC` 异常流程、`BOUND` 边界、`PERM` 权限越权、`CONC` 并发抢单。
+- 覆盖数量：正常流程 14 条、异常流程 8 条、边界 8 条、权限越权 8 条、并发抢单 1 条，共 39 条。
+
+### 3.2 用例结果
+
+| 用例编号 | 模块 | 前置条件 | 操作步骤 | 预期结果 | 实际结果 | 是否通过 |
+| --- | --- | --- | --- | --- | --- | --- |
+| TC-NORM-01 | 用户注册 | 管理员/学生/跑腿员种子账号已初始化；manual_user 不存在 | POST `/api/user/register`，username=manual_user、password=manual123；随后用该账号登录并调用 `/api/user/info` | HTTP 200、code=200；role=USER、certStatus=0；登录和查询本人信息成功；数据库密码为 BCrypt 密文（JUnit 断言） | 注册返回 HTTP 200/code=200，role=USER、certStatus=0；登录成功，`/api/user/info` 返回 200；BCrypt 密文由 JUnit 验证 | 是 |
+| TC-NORM-02 | 用户登录 | student 已存在 | POST `/api/user/login`，student/student123；携带返回的 token 调用 `/api/user/info` | HTTP 200、code=200；tokenType=Bearer；token 可访问受保护接口 | 登录返回 token（Bearer）；`/api/user/info` 返回 200，userId=2 | 是 |
+| TC-NORM-03 | 订单发布 | student 已登录；任务类型 id=1 存在 | POST `/api/order`，任务类型 1、赏金 15.50、期望时间为未来时间，填写取送地址/联系方式 | HTTP 200；status=PENDING；publisherId=student；初始轨迹“创建” | 发布成功，订单 ID=1，status=PENDING，初始轨迹=创建 | 是 |
+| TC-NORM-04 | 订单大厅 | 订单 1 为 PENDING；runner01 已登录 | GET `/api/order/hall?task_type_id=1&sortBy=reward&sortOrder=desc&pageNum=1&pageSize=10` | HTTP 200；结果包含订单 1；摘要不含 contact、remark | 返回 200，包含订单 1，共 1 条；摘要不含 contact/remark | 是 |
+| TC-NORM-05 | 抢单 | 订单 1 仍为 PENDING；runner01 已登录 | PUT `/api/order/1/grab` | HTTP 200；status=ACCEPTED；runnerId=runner01；version=1 | 抢单成功，status=ACCEPTED，runnerId=3，version=1 | 是 |
+| TC-NORM-06 | 开始配送 | 订单 1 已被 runner01 接单 | PUT `/api/order/1/deliver` | HTTP 200；status=DELIVERING | 返回 200，status=DELIVERING | 是 |
+| TC-NORM-07 | 确认完成 | 订单 1 为 DELIVERING；发布方 student 已登录 | PUT `/api/order/1/confirm` | HTTP 200；status=DONE | 返回 200，status=DONE | 是 |
+| TC-NORM-08 | 双向评价 | 订单 1 已 DONE；student 与 runner01 初始信用分均为 100 | student 提交 score=5 评价；runner01 提交 score=1 评价；读取双方用户信息和订单详情 | 两条评价角色分别为 USER_TO_RUNNER/RUNNER_TO_USER；runner01 信用分 102、student 信用分 98；订单最终 REVIEWED | 发布方 5 星（runner01 100→102），接单方 1 星（student 100→98）；订单最终 status=REVIEWED | 是 |
+| TC-NORM-09 | 取消 PENDING 订单 | student 已登录；新建 PENDING 订单 | PUT 该订单 `/cancel`，不传 reason | HTTP 200；status=CANCELLED | PENDING 订单取消成功，无 reason 可提交，status=CANCELLED | 是 |
+| TC-NORM-10 | 取消 ACCEPTED 订单 | student 发布订单；runner01 已抢单 | PUT 该订单 `/cancel`，请求体 `{"reason":"临时有事"}` | HTTP 200；status=CANCELLED；轨迹包含取消原因 | ACCEPTED 订单带 reason 取消成功，status=CANCELLED，轨迹包含“临时有事” | 是 |
+| TC-NORM-11 | 跑腿员审核 | manual_applicant 已注册并提交认证申请；admin 已登录 | 管理员查询待审核列表；PUT `/api/admin/runner/{id}/cert`，pass=true | 待审核列表包含申请人；审核后 role=RUNNER、certStatus=2 | 待审核列表包含 applicant=true；审核通过后 role=RUNNER、certStatus=2 | 是 |
+| TC-NORM-12 | 管理员用户管理 | admin 已登录；测试账号已创建 | GET `/api/admin/user/list?role=ADMIN&username=admin&pageNum=1&pageSize=10` | HTTP 200；只返回 admin；响应不包含 password | 返回 total=1，用户 admin，未返回 password 字段 | 是 |
+| TC-NORM-13 | 管理员订单总览 | 订单 1 已 REVIEWED；admin 已登录 | GET `/api/admin/order/list?status=REVIEWED&pageNum=1&pageSize=50` | HTTP 200；包含订单 1，状态过滤生效 | total=1，包含订单 1 | 是 |
+| TC-NORM-14 | 数据统计 | admin 已登录；已有订单、认证跑腿员等数据 | 依次 GET `/api/admin/stats/overview`、`/task-type-dist`、`/daily-orders?days=7`、`/runner-rank?limit=10` | 四个接口均 HTTP 200/code=200；统计字段齐全；任务类型 6 行、每日数据 7 行、排行至少 1 行 | 四个接口均返回 200；userCount=7，runnerCount=3，totalOrderCount=3，task-type-dist=6 行，daily-orders=7 行，runner-rank=1 行 | 是 |
+| TC-EXC-01 | 重复注册 | manual_user 已存在 | POST `/api/user/register`，再次使用 username=manual_user | HTTP 409、code=409、message=用户名已存在 | 返回 HTTP 409，code=409，message=用户名已存在 | 是 |
+| TC-EXC-02 | 登录异常 | student 已存在 | POST `/api/user/login`，student/wrong-password | HTTP 401、code=401、message=用户名或密码错误 | 返回 HTTP 401，code=401，message=用户名或密码错误 | 是 |
+| TC-EXC-03 | 认证异常 | 已获得受保护接口访问路径 | GET `/api/user/info`，携带非法 token `invalid.token.value` | HTTP 401、code=401、message=无效的 token | 返回 HTTP 401，code=401，message=无效的 token | 是 |
+| TC-EXC-04 | 订单状态流转 | 存在 student 发布的 PENDING 订单 | PUT 该订单 `/confirm` | HTTP 409、code=409、message=当前订单状态不允许确认完成 | 返回 HTTP 409，code=409，message=当前订单状态不允许确认完成 | 是 |
+| TC-EXC-05 | 取消缺少原因 | 存在 ACCEPTED 订单 | PUT 该订单 `/cancel`，不传 reason | HTTP 400、code=400、message 含“必须填写取消说明”；订单仍为 ACCEPTED | 返回 HTTP 400，message=已接单的订单取消时必须填写取消说明；订单仍为 ACCEPTED | 是 |
+| TC-EXC-06 | 重复评价 | 订单 6 已 DONE；student 已评价，runner01 尚未评价 | student 对订单 6 再次 POST `/api/review` | HTTP 409、code=409、message 含“您已评价过该订单” | 返回 HTTP 409，message=您已评价过该订单，不能重复评价 | 是 |
+| TC-EXC-07 | 注册角色异常 | 系统已初始化 | POST `/api/user/register`，请求 role=ADMIN | HTTP 400、code=400、message 说明仅允许 USER 或 RUNNER | 返回 HTTP 400，message=role 仅允许 USER 或 RUNNER，禁止注册 ADMIN | 是 |
+| TC-EXC-08 | 订单不存在 | student 已登录 | GET `/api/order/999999999` | HTTP 404、code=404、message=订单不存在 | 返回 HTTP 404，code=404，message=订单不存在 | 是 |
+| TC-BOUND-01 | 赏金下限 | student 已登录 | POST `/api/order`，reward=0，其余字段合法 | HTTP 400、code=400、message=赏金必须大于 0 | 返回 HTTP 400，message=赏金必须大于 0 | 是 |
+| TC-BOUND-02 | 赏金小数位 | student 已登录 | POST `/api/order`，reward=1.234，其余字段合法 | HTTP 400、code=400、message=赏金最多保留两位小数 | 返回 HTTP 400，message=赏金最多保留两位小数 | 是 |
+| TC-BOUND-03 | 期望时间 | student 已登录 | POST `/api/order`，expect_time=2020-01-01 00:00:00，其余字段合法 | HTTP 400、code=400、message=期望完成时间必须晚于当前时间 | 返回 HTTP 400，message=期望完成时间必须晚于当前时间 | 是 |
+| TC-BOUND-04 | 分页上限 | runner01 已登录 | GET `/api/order/hall?pageNum=1&pageSize=101` | HTTP 400、code=400、message=pageSize 必须在 1 到 100 之间 | 返回 HTTP 400，message=pageSize 必须在 1 到 100 之间 | 是 |
+| TC-BOUND-05 | 评分上限 | 订单 6 已 DONE；runner01 是订单参与方且尚未评价 | runner01 POST `/api/review`，score=6 | HTTP 400、code=400、message=评分必须在 1 到 5 之间 | 返回 HTTP 400，message=评分必须在 1 到 5 之间 | 是 |
+| TC-BOUND-06 | 密码最小长度 | 系统已初始化；前端注册表单要求至少 6 位密码 | POST `/api/user/register`，password=1，其余字段合法 | HTTP 400、code=400，密码长度不符合要求 | HTTP 200、code=200，message=操作成功；后端未拦截 | 否（BUG-02） |
+| TC-BOUND-07 | 统计参数类型 | admin 已登录 | GET `/api/admin/stats/daily-orders?days=abc` | HTTP 400、code=400，参数格式错误 | HTTP 500、code=500，message=服务器内部错误 | 否（BUG-03） |
+| TC-BOUND-08 | 统计参数范围 | admin 已登录 | GET `/api/admin/stats/daily-orders?days=31` | HTTP 400、code=400、message=days 必须在 1 到 30 之间 | 返回 HTTP 400，message=days 必须在 1 到 30 之间 | 是 |
+| TC-PERM-01 | 未登录访问 | 系统已启动 | GET `/api/user/info`，不携带 Authorization | HTTP 401、code=401、message=未登录或 token 缺失 | 返回 HTTP 401，code=401，message=未登录或 token 缺失 | 是 |
+| TC-PERM-02 | 普通用户越权 | student 已登录（role=USER） | GET `/api/admin/user/list` | HTTP 403、code=403、message=没有操作权限 | 返回 HTTP 403，code=403，message=没有操作权限 | 是 |
+| TC-PERM-03 | 非发布者取消 | student 发布的 PENDING 订单；manual_student2 已登录 | manual_student2 PUT 该订单 `/cancel` | HTTP 403、code=403、message=只能操作自己发布的订单；订单仍为 PENDING | 返回 HTTP 403，message=只能操作自己发布的订单；订单状态仍为 PENDING | 是 |
+| TC-PERM-04 | 非发布者确认 | student 的订单由 runner01 配送中（DELIVERING）；manual_student2 已登录 | manual_student2 PUT 该订单 `/confirm` | HTTP 403、code=403、message=只能由发布者确认完成；订单仍为 DELIVERING | 返回 HTTP 403，message=只能由发布者确认完成；订单仍为 DELIVERING | 是 |
+| TC-PERM-05 | 非当前跑腿员配送 | student 的订单已被 runner01 抢单（ACCEPTED）；manual_runner2 已登录 | manual_runner2 PUT 该订单 `/deliver` | HTTP 403、code=403、message=只能操作自己接的订单；订单仍为 ACCEPTED | 返回 HTTP 403，message=只能操作自己接的订单；订单仍为 ACCEPTED | 是 |
+| TC-PERM-06 | 非参与者评价 | 订单 6 已 DONE；manual_runner2 非参与者 | manual_runner2 POST `/api/review`，order_id=6 | HTTP 403、code=403、message=仅订单参与者可以评价 | 返回 HTTP 403，message=仅订单参与者可以评价 | 是 |
+| TC-PERM-07 | 管理员自我禁用 | admin 已登录 | PUT `/api/admin/user/{adminId}/status`，status=0 | HTTP 400、code=400、message=不能禁用当前登录管理员 | 返回 HTTP 400，message=不能禁用当前登录管理员 | 是 |
+| TC-PERM-08 | 降级后的旧管理员 token | manual_student2 先被提升为 ADMIN 并登录获得 ADMIN token，随后被降回 USER | 使用降级前签发的 ADMIN token 访问 GET `/api/admin/user/list` | 角色已降级，旧 token 不应再通过管理员接口校验；预期 HTTP 403 | 访问返回 HTTP 200、code=200、message=操作成功，仍可访问管理端 | 否（BUG-01） |
+| TC-CONC-01 | 并发抢单 | student 发布 PENDING 订单；runner01 与 manual_runner2 均持有 RUNNER token | 两个线程并发 PUT 同一订单 `/grab`，读取订单详情 | 仅一个请求 HTTP 200，另一个 HTTP 409、message=手慢了已被抢；订单 ACCEPTED、version=1、轨迹 2 条且 runnerId 与成功请求一致 | HTTP 状态码为 200/409；成功方 runnerId=5，失败方 message=手慢了已被抢；订单 ACCEPTED、version=1、tracks=2 | 是 |
+
+## 4. 潜在 bug 清单及修复建议
+
+| 编号 | 严重级别 | 问题与影响 | 证据 | 修复建议 |
+| --- | --- | --- | --- | --- |
+| BUG-01 | 高 | JWT 中的 `role` 与账号状态在重新登录前一直有效；管理员被降级、禁用后，旧 token 仍可调用管理端接口。当前 `JwtInterceptor` 只解析 token、不查询数据库中的最新用户状态。 | TC-PERM-08 实测；`JwtInterceptor` 直接使用 JWT 中的 role 做 `@RequireRole` 校验。README 也注明当前 JWT 角色在重新登录后生效。 | 在拦截器中按 userId 查询 `sys_user`，校验 `status=1` 并以数据库中的最新 role 做权限判断；或者在用户表增加 `token_version`/令牌黑名单，角色/状态变更时使旧 token 失效，同时缩短过期时间。 |
+| BUG-02 | 中 | 后端未校验密码最小长度；前端注册/修改资料要求至少 6 位，但直接调用注册接口可提交 1 位密码。 | TC-BOUND-06 实测：password=1 注册返回 200；`UserServiceImpl` 仅校验密码非空。 | 在 `RegisterRequest`、`ProfileUpdateRequest` 以及注册/修改密码服务中统一做服务端校验（例如 6–32 位），错误返回 HTTP 400/code=400；补充边界测试。 |
+| BUG-03 | 中 | 非法类型的查询参数落入通用异常处理，返回 HTTP 500 而非 400；虽然响应仍为统一结构，但状态码和错误语义不符合接口规范。 | TC-BOUND-07 实测 `days=abc` 返回 HTTP 500、code=500；`GlobalExceptionHandler` 当前只处理业务异常、请求体解析、方法不支持等，未覆盖类型转换异常。 | 为 `MethodArgumentTypeMismatchException`、`MissingServletRequestParameterException` 等绑定异常增加处理器，统一返回 400 和明确 message；补充参数异常测试。 |
+| BUG-04 | 高（需业务确认） | 公开注册接口允许传入 `role=RUNNER`，注册后直接得到 `cert_status=2`，绕过跑腿员申请和管理员审核流程。 | 本轮设置测试跑腿员时，`POST /api/user/register` 传 role=RUNNER 成功，返回 certStatus=2；`UserServiceImpl` 的注册角色归一化逻辑明确接受 USER/RUNNER。 | 若认证审核是强制流程，应让自助注册只允许 USER；RUNNER 必须通过 `POST /api/user/runner/apply` 并由管理员 `PUT /api/admin/runner/{id}/cert` 通过后再获得抢单资格。如果保留直注册跑腿员，应明确记录为业务约定，并评估抢单风险。 |
+| BUG-05 | 低 | 订单号由“时间戳 + 4 位随机数”生成，数据库有唯一约束但发布订单时没有冲突重试；极端并发下可能因唯一键冲突返回 500。 | `OrderServiceImpl.generateOrderNo()`；订单号生成后直接用于插入。 | 使用 UUID/雪花 ID，或在 `DuplicateKeyException` 时重新生成订单号并重试（设置有限重试次数）。 |
+| BUG-06 | 低 | 管理员用户名模糊查询未转义 LIKE 通配符，关键字含 `%` 或 `_` 时会扩大匹配范围，搜索结果可能不符合用户预期。 | `SysUserMapper.xml` 中 `username LIKE CONCAT('%', #{username}, '%')`。 | 对关键字中的 `%`、`_` 和转义字符进行转义，并在 SQL 中指定 `ESCAPE`；增加含通配符关键字的搜索用例。 |
+| BUG-07 | 中（部署安全） | `application.yml` 内置开发用 JWT 密钥和数据库 root 密码。若生产环境未覆盖配置，可能导致 JWT 被伪造或数据库凭据泄露。 | `application.yml` 中 JWT secret 使用带“change-me”提示的默认值，数据源密码默认为 root 的固定值。 | 删除生产默认值，改为环境变量或外部密钥管理；启动时校验必须显式提供密钥；README 增加部署安全说明。 |
+| BUG-08 | 低（隐私边界） | `GET /api/review/order/{id}` 仅要求登录，任意已登录用户只要知道订单 ID 即可读取该订单评价；订单详情本身只允许参与者与管理员查看。 | `ReviewController` 的评价查询方法没有订单可见性校验，也没有复用订单详情权限判断。 | 按业务规则决定：若评价仅订单参与方和管理员可见，应在查询前复用订单详情的可见性校验；若评价公开，应在接口文档中明确该策略。 |
+
+其中 BUG-01、BUG-02、BUG-03 已由本轮接口回归直接复现；BUG-04 在本轮测试数据准备时复现；
+BUG-05 至 BUG-08 为代码审查发现的潜在问题，建议后续迭代配合自动化测试修复。
