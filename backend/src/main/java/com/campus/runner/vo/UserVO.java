@@ -1,6 +1,7 @@
 package com.campus.runner.vo;
 
 import com.campus.runner.entity.SysUser;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -9,26 +10,37 @@ import java.time.LocalDateTime;
  * 用户信息视图对象，不包含密码等敏感字段。
  */
 @Data
+@Schema(description = "用户信息视图对象，不包含密码等敏感字段")
 public class UserVO {
 
+    @Schema(description = "用户 ID", example = "2")
     private Long id;
 
+    @Schema(description = "登录账号", example = "student")
     private String username;
 
+    @Schema(description = "昵称", example = "测试-student")
     private String nickname;
 
+    @Schema(description = "手机号", example = "13800000000")
     private String phone;
 
+    @Schema(description = "头像图片 URL", example = "/uploads/avatar.png")
     private String avatar;
 
+    @Schema(description = "角色：USER、RUNNER、ADMIN", example = "USER")
     private String role;
 
+    @Schema(description = "跑腿员认证状态：0 未认证、1 待审核、2 已通过、3 已驳回", example = "0")
     private Integer certStatus;
 
+    @Schema(description = "信用分，默认 100，最低 0", example = "100")
     private Integer creditScore;
 
+    @Schema(description = "账号状态：1 启用、0 禁用", example = "1")
     private Integer status;
 
+    @Schema(description = "注册时间", example = "2026-12-15 18:00:00")
     private LocalDateTime createTime;
 
     /**

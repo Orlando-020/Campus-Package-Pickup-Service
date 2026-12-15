@@ -23,6 +23,8 @@
         <maven.compiler.target>21</maven.compiler.target>
         <mybatis-spring-boot.version>3.0.5</mybatis-spring-boot.version>
         <jjwt.version>0.12.7</jjwt.version>
+        <knife4j.version>5.0.0</knife4j.version>
+        <springdoc.version>2.10.2</springdoc.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -31,6 +33,18 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- OpenAPI 3 文档：springdoc 生成 OpenAPI JSON，Knife4j 5 提供交互式 UI -->
+        <dependency>
+            <groupId>com.github.xiaoymin</groupId>
+            <artifactId>knife4j-openapi3-jakarta-spring-boot-starter</artifactId>
+            <version>${knife4j.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
 
         <!-- MyBatis -->

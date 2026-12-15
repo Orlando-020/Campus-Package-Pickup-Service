@@ -10,6 +10,11 @@ import com.campus.runner.interceptor.JwtInterceptor;
 import com.campus.runner.service.OrderService;
 import com.campus.runner.vo.OrderDetailVO;
 import com.campus.runner.vo.OrderListVO;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/order")
 @RequiredArgsConstructor
+@Tag(name = "订单", description = "订单发布、大厅、抢单、配送、确认、取消与详情")
+@SecurityRequirement(name = "BearerAuth")
 public class OrderController {
 
     private final OrderService orderService;
@@ -37,22 +44,32 @@ public class OrderController {
     /**
      * 发布任务（USER/RUNNER 可发单），初始状态 PENDING 并写入“创建”轨迹。
      */
+    @Operation(operationId = "publishOrder", summary = "发布订单",
+            description = "发布方创建订单，初始状态为 PENDING 并写入创建轨迹；需 USER 或 RUNNER 角色。"
+                    + "可传 waybillPhoto 保存快递单/取件凭证照片 URL。")
     @PostMapping({"", "/"})
     @RequireRole({"USER", "RUNNER"})
-    public Result<OrderDetailVO> publish(@RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
-                                         @RequestBody OrderCreateRequest request) {
+    public Result<OrderDetailVO> publish(
+                @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+                @RequestBody OrderCreateRequest request) {
         return Result.ok(orderService.publish(userId, request));
     }
 
     /**
      * 我发布的订单（分页 + 可选 status 筛选）。
      */
+    @Operation(operationId = "listMyPublishedOrders", summary = "我发布的订单",
+            description = "分页查询当前用户发布的订单，可按状态筛选。")
     @GetMapping("/my-published")
     @RequireRole({"USER", "RUNNER"})
     public Result<PageResult<OrderListVO>> myPublished(
-            @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+            @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+            @Parameter(description = "订单状态筛选：PENDING、ACCEPTED、DELIVERING、DONE、REVIEWED、CANCELLED；不传表示全部",
+                    schema = @Schema(allowableValues = {"PENDING", "ACCEPTED", "DELIVERING", "DONE", "REVIEWED", "CANCELLED"}))
             @RequestParam(value = "status", required = false) String status,
+            @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(value = "pageNum", defaultValue = "1") int pageNum,
+            @Parameter(description = "每页条数，最大 100", example = "10")
             @RequestParam(value = "pageSize", defaultValue = "10") int pageSize) {
         return Result.ok(orderService.listMyPublished(userId, status, pageNum, pageSize));
     }
@@ -60,12 +77,18 @@ public class OrderController {
     /**
      * 取消订单：PENDING 由发布方直接取消；ACCEPTED 取消时必须填写说明（路径参数 reason 或请求体均可）。
      */
+    @Operation(operationId = "cancelOrder", summary = "取消订单",
+            description = "发布方可取消 PENDING 或 ACCEPTED 订单；ACCEPTED 必须填写 reason。"
+                    + "取消会按规则扣减发布方信用分（PENDING -1，ACCEPTED -2）。")
     @PutMapping("/{id}/cancel")
     @RequireRole({"USER", "RUNNER"})
-    public Result<OrderDetailVO> cancel(@PathVariable("id") Long id,
-                                        @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
-                                        @RequestParam(value = "reason", required = false) String reason,
-                                        @RequestBody(required = false) CancelOrderRequest request) {
+    public Result<OrderDetailVO> cancel(
+                @Parameter(description = "订单 ID", required = true, example = "1")
+                @PathVariable("id") Long id,
+                @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+                @Parameter(description = "取消原因；ACCEPTED 订单必填，可通过 query 参数传入")
+                @RequestParam(value = "reason", required = false) String reason,
+                @RequestBody(required = false) CancelOrderRequest request) {
         String effectiveReason = reason;
         if ((effectiveReason == null || effectiveReason.isBlank()) && request != null) {
             effectiveReason = request.getReason();
@@ -76,10 +99,14 @@ public class OrderController {
     /**
      * 确认完成：仅发布方可将 DELIVERING 订单变为 DONE。
      */
+    @Operation(operationId = "confirmOrder", summary = "确认订单完成",
+            description = "发布方确认 DELIVERING 订单完成，状态变为 DONE；仅发布方可以确认，其他用户由 Service 拒绝。")
     @PutMapping("/{id}/confirm")
     @RequireRole({"USER", "RUNNER"})
-    public Result<OrderDetailVO> confirm(@PathVariable("id") Long id,
-                                         @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId) {
+    public Result<OrderDetailVO> confirm(
+                @Parameter(description = "订单 ID", required = true, example = "1")
+                @PathVariable("id") Long id,
+                @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId) {
         return Result.ok(orderService.confirm(userId, id));
     }
 
@@ -87,13 +114,23 @@ public class OrderController {
      * 接单大厅：所有登录用户可浏览（仅 PENDING、排除自己发布的订单），
      * 支持 task_type_id 筛选与 reward/time 排序；抢单仍要求已认证跑腿员。
      */
+    @Operation(operationId = "listHallOrders", summary = "浏览任务大厅",
+            description = "返回 PENDING 且非当前用户发布的订单，支持任务类型筛选、排序与分页；"
+                    + "每条订单包含 publisherCreditScore。抢单仍要求已认证跑腿员。")
     @GetMapping("/hall")
     public Result<PageResult<OrderListVO>> hall(
-            @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+            @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+            @Parameter(description = "任务类型 ID，用于按类型筛选", example = "1")
             @RequestParam(value = "task_type_id", required = false) Long taskTypeId,
+            @Parameter(description = "排序字段：time（按创建时间）或 reward（按赏金），默认 time",
+                    schema = @Schema(allowableValues = {"time", "reward"}))
             @RequestParam(value = "sortBy", required = false) String sortBy,
+            @Parameter(description = "排序方向：asc 或 desc，默认 desc",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
             @RequestParam(value = "sortOrder", required = false) String sortOrder,
+            @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(value = "pageNum", defaultValue = "1") int pageNum,
+            @Parameter(description = "每页条数，最大 100", example = "10")
             @RequestParam(value = "pageSize", defaultValue = "10") int pageSize) {
         return Result.ok(orderService.hall(userId, taskTypeId, sortBy, sortOrder, pageNum, pageSize));
     }
@@ -101,10 +138,15 @@ public class OrderController {
     /**
      * 抢单：调用乐观锁 updateForGrab，成功后状态变为 ACCEPTED 并写入轨迹。
      */
+    @Operation(operationId = "grabOrder", summary = "抢单",
+            description = "已认证且启用的 RUNNER 可抢 PENDING 订单；使用 status=PENDING + version 乐观锁，"
+                    + "成功后状态变为 ACCEPTED，失败返回 409。")
     @PutMapping("/{id}/grab")
     @RequireRole({"RUNNER"})
-    public Result<OrderDetailVO> grab(@PathVariable("id") Long id,
-                                      @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId) {
+    public Result<OrderDetailVO> grab(
+                @Parameter(description = "订单 ID", required = true, example = "1")
+                @PathVariable("id") Long id,
+                @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId) {
         return Result.ok(orderService.grab(userId, id));
     }
 
@@ -112,11 +154,15 @@ public class OrderController {
      * 开始配送：仅当前接单跑腿员可将 ACCEPTED 订单变为 DELIVERING；
      * 请求体可选，可携带配送时上传的送达照片 URL。
      */
+    @Operation(operationId = "deliverOrder", summary = "开始配送",
+            description = "当前接单跑腿员将 ACCEPTED 订单变为 DELIVERING；请求体可选，可携带 deliveryPhoto。")
     @PutMapping("/{id}/deliver")
     @RequireRole({"RUNNER"})
-    public Result<OrderDetailVO> deliver(@PathVariable("id") Long id,
-                                         @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
-                                         @RequestBody(required = false) DeliverOrderRequest request) {
+    public Result<OrderDetailVO> deliver(
+                @Parameter(description = "订单 ID", required = true, example = "1")
+                @PathVariable("id") Long id,
+                @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+                @RequestBody(required = false) DeliverOrderRequest request) {
         String deliveryPhoto = request == null ? null : request.getDeliveryPhoto();
         return Result.ok(orderService.deliver(userId, id, deliveryPhoto));
     }
@@ -124,12 +170,18 @@ public class OrderController {
     /**
      * 我接的单（分页 + 可选 status 筛选），仅已认证跑腿员可用。
      */
+    @Operation(operationId = "listMyTakenOrders", summary = "我接的单",
+            description = "分页查询当前跑腿员接的单，可按状态筛选；仅已认证且启用的 RUNNER 可用。")
     @GetMapping("/my-taken")
     @RequireRole({"RUNNER"})
     public Result<PageResult<OrderListVO>> myTaken(
-            @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+            @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+            @Parameter(description = "订单状态筛选：PENDING、ACCEPTED、DELIVERING、DONE、REVIEWED、CANCELLED；不传表示全部",
+                    schema = @Schema(allowableValues = {"PENDING", "ACCEPTED", "DELIVERING", "DONE", "REVIEWED", "CANCELLED"}))
             @RequestParam(value = "status", required = false) String status,
+            @Parameter(description = "页码，从 1 开始", example = "1")
             @RequestParam(value = "pageNum", defaultValue = "1") int pageNum,
+            @Parameter(description = "每页条数，最大 100", example = "10")
             @RequestParam(value = "pageSize", defaultValue = "10") int pageSize) {
         return Result.ok(orderService.listMyTaken(userId, status, pageNum, pageSize));
     }
@@ -137,10 +189,14 @@ public class OrderController {
     /**
      * 订单详情（含按时间正序的轨迹），仅发布方、接单方和管理员可见。
      */
+    @Operation(operationId = "getOrderDetail", summary = "查询订单详情",
+            description = "返回订单详情、按时间正序的轨迹及凭证照片；仅发布方、接单方或 ADMIN 可见。")
     @GetMapping("/{id}")
-    public Result<OrderDetailVO> detail(@PathVariable("id") Long id,
-                                        @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
-                                        @RequestAttribute(JwtInterceptor.ATTR_ROLE) String role) {
+    public Result<OrderDetailVO> detail(
+                @Parameter(description = "订单 ID", required = true, example = "1")
+                @PathVariable("id") Long id,
+                @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+                @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_ROLE) String role) {
         return Result.ok(orderService.detail(id, userId, role));
     }
 }

@@ -1,5 +1,6 @@
 package com.campus.runner.common;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -12,21 +13,25 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(description = "统一 API 响应包装：code 为响应状态码、message 为相关信息、data 为业务数据")
 public class Result<T> {
 
     /**
      * 响应状态码，取值参考 {@link ResultCode}。
      */
+    @Schema(description = "响应状态码，与 HTTP 状态码保持一致", example = "200")
     private Integer code;
 
     /**
      * 响应提示信息。
      */
+    @Schema(description = "响应提示信息", example = "操作成功")
     private String message;
 
     /**
      * 业务数据，无数据时为 null。
      */
+    @Schema(description = "业务数据，无数据时为 null")
     private T data;
 
     /**

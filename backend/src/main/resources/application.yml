@@ -15,6 +15,19 @@ spring:
       max-file-size: 5MB
       max-request-size: 6MB
 
+# OpenAPI / 接口文档：Knife4j 交互文档 /doc.html，springdoc 文档 JSON /v3/api-docs
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+  # 只把业务接口纳入文档，统一前缀为 /api
+  paths-to-match: /api/**
+
 # MyBatis 配置：XML 映射文件位于 resources/mapper，实体类别名和驼峰映射自动生效
 mybatis:
   mapper-locations: classpath:mapper/*.xml

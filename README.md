@@ -22,7 +22,7 @@
 | `RUNNER` 跑腿员 | 接单方 | 在已认证且启用的前提下浏览大厅、抢单、开始配送、查看我接的单、评价发布方 |
 | `ADMIN` 管理员 | 平台运营方 | 用户管理、跑腿员认证审核、全平台订单总览、数据统计看板 |
 
-项目还提供 JWT 无状态认证、BCrypt 密码加密、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、ECharts 管理端看板、基于 H2 的 MockMvc 自动化测试，以及 Docker Compose 一键部署方案。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
+项目还提供 JWT 无状态认证、BCrypt 密码加密、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、Knife4j + springdoc OpenAPI 交互式接口文档、ECharts 管理端看板、基于 H2 的 MockMvc 自动化测试，以及 Docker Compose 一键部署方案。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 二、技术栈
 
@@ -44,9 +44,12 @@
 | HTTP 客户端 | Axios | 1.22.0 |
 | 数据可视化 | ECharts | 6.1.0 |
 | 按需引入工具 | unplugin-auto-import / unplugin-vue-components | 21.1.0 / 32.1.0 |
-| 部署 | Docker Compose、Nginx | 多阶段镜像；Nginx 托管前端并代理 `/api`、`/uploads` |
+| 接口文档 | Knife4j + springdoc-openapi | Knife4j 5.0.0（`/doc.html`）、springdoc 2.10.2（OpenAPI 3.1、Swagger UI、JWT Bearer） |
+| 部署 | Docker Compose、Nginx | 多阶段镜像；Nginx 托管前端并代理 `/api`、`/uploads` 和接口文档 |
 
 后端默认监听 `8080` 端口，前端 Vite 开发服务器监听 `5173` 端口，并通过 `/api` 代理访问后端。前端使用 Element Plus 按需引入和图标全局注册，管理端使用 ECharts 按模块引入。
+
+后端启动后可访问交互式接口文档：Knife4j `http://localhost:8080/doc.html`、Swagger UI `http://localhost:8080/swagger-ui.html`、OpenAPI JSON `http://localhost:8080/v3/api-docs`。
 
 ## 三、系统架构图
 
@@ -488,6 +491,31 @@ LIMIT #{limit}
 
 **验证**：`CreditScoreIntegrationTest` 验证手动取消按状态扣分、大厅返回 `publisherCreditScore`、超时自动取消对发布方和接单跑腿员扣分；`ReviewIntegrationTest` 验证 5 星好评 +2、1 星差评 -2。真实 MySQL 实机验证也确认了：取消 ACCEPTED 后发布方 100→98、再取消 PENDING 后 98→97、大厅展示 `publisherCreditScore=97`；随后两个超时订单被定时任务自动取消，发布方 97→93、接单跑腿员 100→95，大厅展示更新后的 93。
 
+### 9. OpenAPI 交互式接口文档（Knife4j + springdoc）
+
+后端已集成 `knife4j-openapi3-jakarta-spring-boot-starter 5.0.0` 与 `springdoc-openapi-starter-webmvc-ui 2.10.2`，生成 OpenAPI 3.1 文档并提供两套可交互的文档界面：
+
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| Knife4j | `http://localhost:8080/doc.html` | 中文界面的交互式文档，支持分组、搜索、Authorize 和在线调试 |
+| Swagger UI | `http://localhost:8080/swagger-ui.html` | springdoc 提供的 Swagger UI，自动跳转到 `/swagger-ui/index.html` |
+| OpenAPI JSON | `http://localhost:8080/v3/api-docs` | 可供代码生成器、Postman、Apifox 等工具导入的 OpenAPI 3.1 JSON |
+| Swagger 配置 | `http://localhost:8080/v3/api-docs/swagger-config` | 供 Knife4j 与 Swagger UI 读取文档配置 |
+
+文档建设内容：
+
+- 全部 28 个业务接口均添加了 `@Tag`、`@Operation`（含唯一 `operationId`、`summary` 和 `description`）以及必要的 `@Parameter` / `@Schema` 注解；
+- 请求 DTO、响应 VO、`TaskType` 以及统一响应模型 `Result<T>`、`PageResult<T>` 均补充了字段级 `@Schema` 描述、示例和取值范围；
+- 路径参数、查询参数、分页参数、状态筛选和图片上传 `multipart/form-data` 的 `file` 二进制字段均有清晰的 OpenAPI 定义；
+- 控制器中由 JWT 拦截器注入的 `@RequestAttribute`（userId、role 等）通过 `@Parameter(hidden = true)` 隐藏，不会出现在接口参数列表中；
+- 除注册、登录外的所有接口都标注 `@SecurityRequirement(name = "BearerAuth")`；`OpenApiConfig` 注册 HTTP Bearer（JWT）安全方案，Knife4j / Swagger UI 中可点击 **Authorize** 填入登录返回的 token 后直接调试；
+- `springdoc.paths-to-match: /api/**` 只收集业务接口。发布订单与提交评价接口同时兼容末尾带 `/` 的路径，`OpenApiConfig` 中的 `OpenApiCustomizer` 在文档里移除了重复的兼容路径，因此文档仍准确展示 28 个接口；
+- 统一响应的 OpenAPI schema 包含 `code`（响应状态码）、`message`（相关信息）和 `data`（业务数据）三个字段；
+- 文档端点位于 `/api/**` 之外，默认无需 JWT 即可打开；生产环境如不希望公开文档，可在 Nginx 或网关层限制访问；
+- Docker Compose 部署时，Nginx 会将 `/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**` 转发到后端，因此默认 `http://localhost:8080/doc.html` 同样可用。
+
+**验证**：`OpenApiIntegrationTest` 解析 `/v3/api-docs`，断言 28 个接口的 `operationId` 集合、每个接口的 summary/description/tag、JWT 安全标注、统一响应 `code/message/data` schema、上传接口的二进制 `file` 字段以及 `BearerAuth` 安全方案；同时验证 `/doc.html`、`/swagger-ui/index.html` 和 `/v3/api-docs/swagger-config` 在未登录时可访问。
+
 ## 五、目录结构树
 
 > 以下为关键目录与文件（节选），省略部分重复的 DTO/VO/测试类文件。
@@ -497,7 +525,7 @@ campus-runner/
 ├── backend/
 │   ├── Dockerfile                              # 多阶段构建：Maven + JDK 21 打包 → Temurin 21 JRE 运行
 │   ├── .dockerignore
-│   ├── pom.xml                                 # Spring Boot、MyBatis、MySQL、JWT、BCrypt、H2(test)
+│   ├── pom.xml                                 # Spring Boot、MyBatis、MySQL、JWT、BCrypt、Knife4j/springdoc、H2(test)
 │   └── src/
 │       ├── main/
 │       │   ├── java/com/campus/runner/
@@ -505,7 +533,7 @@ campus-runner/
 │       │   │   ├── annotation/
 │       │   │   │   └── RequireRole.java         # 类/方法级角色权限注解
 │       │   │   ├── common/                      # Result、ResultCode、PageResult、BizException、GlobalExceptionHandler
-│       │   │   ├── config/                      # CORS、Jackson、PasswordEncoder、WebMvc（含 /uploads 映射）、SchedulingConfig
+│       │   │   ├── config/                      # CORS、Jackson、PasswordEncoder、WebMvc（含 /uploads 映射）、SchedulingConfig、OpenAPI
 │       │   │   ├── controller/                  # 用户/任务类型/订单/评价/图片上传/管理员 Controller
 │       │   │   ├── dto/                         # 请求参数对象
 │       │   │   ├── entity/                      # SysUser、TaskType、OrderTask、OrderTrack、Review
@@ -522,13 +550,13 @@ campus-runner/
 │       │   │   │   └── JwtUtil.java             # JWT 签发与解析
 │       │   │   └── vo/                          # 返回给前端的视图对象（含 UploadVO）
 │       │   └── resources/
-│       │       ├── application.yml              # 数据源、MyBatis、JWT、multipart、上传目录、超时自动取消配置（支持环境变量覆盖）
+│       │       ├── application.yml              # 数据源、MyBatis、JWT、multipart、上传目录、超时自动取消、springdoc 配置（支持环境变量覆盖）
 │       │       └── mapper/                      # 6 个 MyBatis XML（订单、轨迹、评价、用户、类型、统计）
 │       └── test/
 │           ├── java/com/campus/runner/
 │           │   ├── common/                      # Result、PageResult、BizException 等单元测试
 │           │   ├── enums/                       # OrderStatus 状态机单元测试
-│           │   ├── integration/                 # Auth/Order/Review/Upload/OrderTimeout/CreditScore 集成测试
+│           │   ├── integration/                 # Auth/Order/Review/Upload/OrderTimeout/CreditScore/OpenApi 集成测试
 │           │   ├── interceptor/                 # JwtInterceptor 测试
 │           │   ├── mapper/                      # Mapper XML 结构检查
 │           │   └── util/                        # JwtUtil 测试
@@ -538,7 +566,7 @@ campus-runner/
 ├── frontend/
 │   ├── Dockerfile                              # 多阶段构建：Node 22 构建 → Nginx 1.27 托管
 │   ├── .dockerignore
-│   ├── nginx.conf                              # SPA 路由回退与 /api、/uploads 反向代理
+│   ├── nginx.conf                              # SPA 路由回退与 /api、/uploads、接口文档反向代理
 │   ├── package.json / package-lock.json
 │   ├── vite.config.js                           # Vue 插件、Element Plus 按需引入、/api 与 /uploads 代理、5173 端口
 │   ├── index.html
@@ -649,6 +677,8 @@ mvn spring-boot:run
 
 看到日志 `Started CampusRunnerApplication` 后，后端服务就绪，默认地址为 `http://localhost:8080`。
 
+接口文档随后即可访问（无需登录）：Knife4j `http://localhost:8080/doc.html`、Swagger UI `http://localhost:8080/swagger-ui.html`、OpenAPI JSON `http://localhost:8080/v3/api-docs`。需要调试受保护接口时，先调用登录接口获取 token，再在文档页面点击 **Authorize** 填入 token。
+
 `application.yml` 中的 `app.order.auto-cancel` 控制超时订单自动取消任务；默认开启、每 60 秒扫描一次，宽限期 X 默认 30 分钟。测试 profile 中该任务关闭，测试类直接调用取消服务验证逻辑。
 
 ### 3. 启动前端
@@ -683,7 +713,7 @@ cd frontend
 npm run build
 ```
 
-当前后端完整测试套件共 48 个用例（28 个单元测试 + 20 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双向评价与信用分、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信用分展示。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
+当前后端完整测试套件共 50 个用例（28 个单元测试 + 22 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双向评价与信用分、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信用分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 八、默认测试账号
 
@@ -699,10 +729,13 @@ npm run build
 
 ## 九、接口清单
 
+全部 28 个业务接口均已添加 OpenAPI 注解，后端启动后可通过 Knife4j `http://localhost:8080/doc.html`、Swagger UI `http://localhost:8080/swagger-ui.html` 或 OpenAPI JSON `http://localhost:8080/v3/api-docs` 查看和在线调试；文档的详细说明见“四、核心设计亮点 → OpenAPI 交互式接口文档”。
+
 ### 通用约定
 
 - Base URL：`http://localhost:8080/api`；
 - Docker Compose 部署时通过 Nginx 访问，默认 API 基址仍为 `http://localhost:8080/api`（端口由 `WEB_PORT` 决定）；Nginx 只做反向代理，不改写路径，也不改变统一 `Result` 响应结构；
+- 接口文档：Knife4j `/doc.html`、Swagger UI `/swagger-ui.html`、OpenAPI JSON `/v3/api-docs`；除用户注册、登录外的接口在文档中标注 `BearerAuth`，点击 **Authorize** 填入登录返回的 token 即可调试；
 - 除注册、登录外，所有接口都需要在请求头携带 `Authorization: Bearer <token>`；
 - 图片上传接口使用 `multipart/form-data`，文件字段名为 `file`；成功后返回 `url`（形如 `/uploads/<uuid>.<ext>`），该 URL 可通过 `http://localhost:8080` 加路径直接访问；
 - 统一响应格式：
@@ -758,7 +791,9 @@ npm run build
 
 信用分字段 `publisherCreditScore` 已补充到任务大厅及订单列表/详情返回对象中，字段值由服务端实时读取 `sys_user.credit_score`；用户自身信用分仍通过 `GET /api/user/info` 的 `creditScore` 返回，接口数量和路径不变。
 
-Docker 部署不会新增或修改 HTTP 接口，接口清单仍为上述 28 个；Nginx 只托管前端静态资源，并将 `/api`、`/uploads` 转发到后端。
+Docker 部署不会新增或修改 HTTP 接口，接口清单仍为上述 28 个；Nginx 托管前端静态资源，并将 `/api`、`/uploads` 及接口文档路径转发到后端。
+
+OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页面；接口文档及其静态资源端点（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）不计入上述 28 个业务接口。各接口的 OpenAPI 元数据、参数/返回模型和 JWT 安全标注已全部补齐。
 
 ## 十、功能截图占位
 
@@ -840,7 +875,7 @@ Docker 部署不会新增或修改 HTTP 接口，接口清单仍为上述 28 个
 | `backend/.dockerignore` | 排除构建产物、上传文件和 IDE 文件 |
 | `frontend/Dockerfile` | 多阶段构建：Node 22 构建 Vue 3 产物，Nginx 1.27 托管 |
 | `frontend/.dockerignore` | 排除 `node_modules`、`dist` 等 |
-| `frontend/nginx.conf` | SPA 路由回退，将 `/api`、`/uploads` 反向代理到后端 |
+| `frontend/nginx.conf` | SPA 路由回退，将 `/api`、`/uploads` 和接口文档路径反向代理到后端 |
 | `docker-compose.yml` | 编排 `mysql`、`backend`、`nginx` 三个服务 |
 | `.env.example` | 端口、MySQL 密码、JWT 密钥和定时任务配置模板 |
 | `docs/DEPLOYMENT.md` | 完整部署、运维、升级、备份与故障排查说明 |
@@ -860,9 +895,11 @@ Windows PowerShell 可用 `Copy-Item .env.example .env` 复制环境文件。启
 http://localhost:8080
 ```
 
+接口文档同样通过 Nginx 暴露：`http://localhost:8080/doc.html`（Knife4j）、`http://localhost:8080/swagger-ui.html`（Swagger UI）、`http://localhost:8080/v3/api-docs`（OpenAPI JSON）。
+
 - 默认只暴露 Nginx 的 `${WEB_PORT:-8080}` 到宿主机；MySQL 和后端仅在 Compose 内部网络可达；
-- Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，28 个接口及统一 `Result{code,message,data}` 响应保持不变；
-- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 48 个测试全部通过）；
+- Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads`、`/doc.html`、`/webjars/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs/**` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，28 个接口及统一 `Result{code,message,data}` 响应保持不变；
+- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 50 个测试全部通过）；
 - MySQL 数据持久化在 `mysql_data` 卷，上传图片持久化在 `backend_uploads` 卷；`sql/init.sql` 只在首次创建空数据卷时执行；
 - 需要重置演示数据时执行 `docker compose down -v`，然后重新执行 `docker compose up -d --build`（会删除数据库和上传文件）；
 - 默认演示账号仍为 `admin/admin123`、`student/student123`、`runner01/runner123`。

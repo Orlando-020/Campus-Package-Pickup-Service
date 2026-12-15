@@ -1,6 +1,6 @@
 # 校园跑腿代取平台 Docker 部署说明
 
-本文说明如何使用 Docker Compose 一键部署 MySQL 8、Spring Boot 后端和由 Nginx 托管的 Vue 3 前端。部署后浏览器只需要访问 Nginx 暴露的一个端口，接口与图片都通过同源反向代理访问。
+本文说明如何使用 Docker Compose 一键部署 MySQL 8、Spring Boot 后端和由 Nginx 托管的 Vue 3 前端。部署后浏览器只需要访问 Nginx 暴露的一个端口，接口、图片与交互式接口文档都通过同源反向代理访问。
 
 ## 1. 部署架构
 
@@ -12,6 +12,7 @@
 │  /、/hall、/order/** 等 → Vue 3 SPA 静态资源（index.html 回退）   │
 │  /api/**              → backend:8080（保持完整路径）            │
 │  /uploads/**          → backend:8080（图片资源）                │
+│  /doc.html、/swagger-ui.html、/swagger-ui/**、/webjars/**、/v3/api-docs/** → 接口文档 │
 └──────────────────────────────┬──────────────────────────────────┘
                                │ Docker 内部网络
                                ▼
@@ -39,7 +40,7 @@
 | `backend/.dockerignore` | 排除 `target/`、`upload/`、IDE 与环境文件 |
 | `frontend/Dockerfile` | 多阶段构建：Node 22 构建 Vite 产物 → Nginx 1.27 托管 |
 | `frontend/.dockerignore` | 排除 `node_modules/`、`dist/` 等 |
-| `frontend/nginx.conf` | SPA 回退、`/api` 与 `/uploads` 反向代理、上传大小限制 |
+| `frontend/nginx.conf` | SPA 回退、`/api`、`/uploads` 与接口文档反向代理、上传大小限制 |
 | `sql/init.sql` | MySQL 首次初始化脚本：建库、建表、预置账号和任务类型 |
 | `docs/DEPLOYMENT.md` | 本文档 |
 
@@ -118,6 +119,14 @@ docker compose logs -f mysql
 http://localhost:8080
 ```
 
+接口文档入口（通过同一 Nginx 端口）：
+
+```text
+Knife4j：    http://localhost:8080/doc.html
+Swagger UI： http://localhost:8080/swagger-ui.html
+OpenAPI JSON：http://localhost:8080/v3/api-docs
+```
+
 默认演示账号：
 
 | 账号 | 密码 | 角色 |
@@ -128,7 +137,7 @@ http://localhost:8080
 
 这些演示账号仅用于课程展示，生产环境请通过管理员后台维护账号并修改默认密码。
 
-> 后端 Docker 镜像为了提高部署构建速度使用 `mvn -DskipTests` 打包；发布前请在本地或 CI 中执行 `mvn test`（当前 48 个测试全部通过）。
+> 后端 Docker 镜像为了提高部署构建速度使用 `mvn -DskipTests` 打包；发布前请在本地或 CI 中执行 `mvn test`（当前 50 个测试全部通过）。
 
 ## 6. 启动验证
 
@@ -146,6 +155,8 @@ http://localhost:8080
 ```
 
 - 访问 `http://localhost:8080/uploads/...` 应能通过 Nginx 代理读取后端保存的图片；
+- 访问 `http://localhost:8080/doc.html`（Knife4j）和 `http://localhost:8080/swagger-ui.html`（Swagger UI）应能打开交互式接口文档；`http://localhost:8080/v3/api-docs` 应返回 OpenAPI JSON；
+- 文档中的登录接口可用于获取 token，再点击 **Authorize** 填入 token 调试受保护接口；
 - 页面内 Axios 请求使用相对路径 `/api/...`，因同源访问不需要额外 CORS 配置。
 
 ### 6.2 查看后端日志
@@ -234,6 +245,7 @@ docker compose ps
 - `/`、`/hall`、`/order/123` 等前端路由使用 `try_files $uri $uri/ /index.html` 回退到单页应用入口；
 - `/api/` 代理到 `http://backend:8080`，不重写路径，因此后端所有接口的路径和统一 `Result` 响应保持原样；
 - `/uploads/` 代理到后端，用于展示上传的快递单、送达照片；
+- `/doc.html`、`/webjars/`、`/swagger-ui.html`、`/swagger-ui/`、`/v3/api-docs` 代理到后端，保证 Knife4j、Swagger UI 与 OpenAPI JSON 在容器部署下同样可用；
 - `client_max_body_size 10m` 比后端 multipart 上限宽松，后端仍以 5MB 单张图片、6MB 请求大小做业务校验；
 - 静态哈希资源 `/assets/` 设置长期缓存；
 - 使用 Docker Compose 内置 DNS `127.0.0.11` 动态解析后端服务名。
@@ -257,11 +269,12 @@ docker compose ps
 - 定期备份 `mysql_data` 和 `backend_uploads`，并验证恢复流程；
 - 根据服务器内存调整 JVM 内存参数；当前镜像以非 root 用户运行后端；
 - 如果业务要求强制跑腿员审核，应在应用层调整注册策略，而不是依赖容器网络隔离；
+- 接口文档端点默认公开；如不希望公网用户查看文档，可在 Nginx 或网关层限制 `/doc.html`、`/swagger-ui/`、`/v3/api-docs` 的访问；
 - 镜像 tag 可按需要固定到具体补丁版本，并定期更新基础镜像。
 
 ## 12. 与接口清单的关系
 
-本次 Docker 部署只增加构建、编排和反向代理文件，**不新增 HTTP 接口**。系统接口清单仍为 [README 第九节](../README.md#九接口清单) 中的 28 个接口，所有接口继续使用统一的：
+本次 Docker 部署只增加构建、编排和反向代理文件，**不新增 HTTP 接口**。系统接口清单仍为 [README 第九节](../README.md#九接口清单) 中的 28 个接口，所有接口均已在代码中添加 OpenAPI 注解，可通过 `/doc.html` 或 `/swagger-ui.html` 查看和调试，并继续使用统一的：
 
 ```json
 {
@@ -272,3 +285,5 @@ docker compose ps
 ```
 
 `code` 为业务状态码，与 HTTP 状态码保持一致；`message` 为相关信息；`data` 为业务数据。Docker 部署时通过 Nginx 访问的 API 基址为 `http://localhost:${WEB_PORT}/api`。
+
+接口文档相关路径（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）属于文档与静态资源端点，不计入 28 个业务接口。

@@ -1,14 +1,14 @@
 # 校园跑腿代取平台测试说明
 
-> 测试日期：2026-12-15。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT。
+> 测试日期：2026-12-15。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT、Knife4j 5.0.0 + springdoc 2.10.2。
 
 ## 1. 测试范围与结果摘要
 
 | 测试层次 | 范围 | 结果 |
 | --- | --- | --- |
-| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 20 个集成测试通过 |
+| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 22 个集成测试通过 |
 | 原有后端单元测试 | Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML | 28 个测试通过 |
-| 完整后端测试套件 | `mvn test` / `mvn clean package` | **48 个测试通过** |
+| 完整后端测试套件 | `mvn test` / `mvn clean package` | **50 个测试通过** |
 | 真实 MySQL 接口回归 | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷 |
 
 本轮功能回归以真实 MySQL 上的 HTTP 接口测试为主；前端页面未进行浏览器人工点击回归（本轮未新增前端自动化测试）。
@@ -20,6 +20,8 @@
 > 2026-12-15 补充：新增超时订单自动取消功能后，`OrderTimeoutIntegrationTest` 覆盖到期取消、轨迹写入、宽限期内不取消和非目标状态保护，并在真实 MySQL 上通过短间隔 `@Scheduled` 调度实机验证自动取消与系统轨迹。
 >
 > 2026-12-15 补充：新增信用分规则后，`CreditScoreIntegrationTest` 覆盖取消/超时扣分与大厅 `publisherCreditScore`；真实 MySQL 实机验证还确认了取消 ACCEPTED、取消 PENDING、超时自动取消后的信用分变化及大厅展示同步更新。
+>
+> 2026-12-15 补充：集成 Knife4j 5.0.0 + springdoc 2.10.2 后，`OpenApiIntegrationTest` 校验 OpenAPI 3.1 文档中的 28 个业务接口、接口注解、JWT Bearer 安全方案、统一 `Result{code,message,data}` 模型、上传文件字段以及 Knife4j/Swagger UI 文档页在未登录时可访问。
 
 ## 2. 后端 JUnit + MockMvc 集成测试
 
@@ -65,6 +67,8 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `CreditScoreIntegrationTest` | `manualCancelShouldDeductCreditAndHallShouldExposePublisherCreditScore` | 发布方取消 ACCEPTED 扣 2 分、取消 PENDING 扣 1 分，接单跑腿员不因发布方取消被扣分；大厅返回更新后的 `publisherCreditScore` |
 | `CreditScoreIntegrationTest` | `timeoutAutoCancelShouldDeductPublisherAndRunnerCredit` | PENDING 超时发布方扣 2 分；ACCEPTED 超时发布方再扣 2 分、接单跑腿员扣 5 分；重复扫描不重复扣分 |
 | `ReviewIntegrationTest` | `twoWayReviewShouldMarkOrderReviewedAndUpdateCreditScore` | 双向评价后订单变为 REVIEWED、双方信用分按 score-3 变化、评价只允许参与者在 DONE 状态下提交 |
+| `OpenApiIntegrationTest` | `openApiShouldDocumentAllApisWithMetadataAndJwtSecurity` | `/v3/api-docs` 返回 OpenAPI 3.1；28 个业务接口的 `operationId`、summary、description、tag 完整；受保护接口标注 BearerAuth、注册登录为公开；统一响应 schema 含 code/message/data；上传接口 file 为 binary；内部 `@RequestAttribute` 不出现在参数中 |
+| `OpenApiIntegrationTest` | `documentationUisShouldBeAccessibleWithoutToken` | 未携带 token 时 `/doc.html`（Knife4j）、`/swagger-ui/index.html`（Swagger UI）和 `/v3/api-docs/swagger-config` 均可访问；Knife4j 页面引用的 WebJar 静态资源可读取 |
 
 并发测试使用 `CountDownLatch` 让两个线程同时发起 MockMvc 抢单请求，通过订单表的 `version`
 乐观锁和条件更新保证只有一个成功，避免以顺序调用冒充并发。
@@ -79,10 +83,10 @@ mvn test
 仅运行新增集成测试：
 
 ```bash
-mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest,CreditScoreIntegrationTest test
+mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest,CreditScoreIntegrationTest,OpenApiIntegrationTest test
 ```
 
-当前 `mvn clean package` 已运行完整测试套件并全部通过（48/48）。
+当前 `mvn clean package` 已运行完整测试套件并全部通过（50/50）。
 
 ## 3. 功能/手工测试用例表
 
