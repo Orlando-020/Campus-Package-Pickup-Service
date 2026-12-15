@@ -2,7 +2,7 @@
 
 前后端分离的校园跑腿代取平台课程项目。后端使用 Spring Boot + MyBatis + MySQL，前端使用 Vue 3 + Vite + Element Plus。
 
-> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施、**用户认证与权限模块**、**跑腿核心业务**（任务类型、订单发布/大厅/抢单/配送/确认/取消、订单轨迹、双向评价与信用分），以及**管理员模块**（用户管理、跑腿员审核、全平台订单总览和数据统计）；前端业务页面将在后续迭代中实现。
+> 当前已完成前后端工程骨架、数据库脚本、通用后端基础设施、**用户认证与权限模块**、**跑腿核心业务**（任务类型、订单发布/大厅/抢单/配送/确认/取消、订单轨迹、双向评价与信用分）、**管理员模块**（用户管理、跑腿员审核、全平台订单总览和数据统计），以及**前端基础**（Vite 按需引入 Element Plus、Axios 封装、Pinia 用户状态、路由与权限守卫、登录注册页和主布局）；前端业务页面将在后续迭代中实现。
 
 ## 技术栈
 
@@ -19,6 +19,8 @@
 | 前端框架 | Vue | 3.5.47 |
 | 前端构建 | Vite | 8.4.3 |
 | UI 组件库 | Element Plus | 2.14.9 |
+| Element Plus 图标 | @element-plus/icons-vue | 2.3.2 |
+| 按需引入插件 | unplugin-auto-import / unplugin-vue-components | 21.1.0 / 32.1.0 |
 | 状态管理 | Pinia | 4.1.0 |
 | 路由 | Vue Router | 5.7.1 |
 | HTTP 客户端 | Axios | 1.22.0 |
@@ -165,17 +167,31 @@ campus-runner/
 │   │   └── favicon.svg
 │   └── src/
 │       ├── api/
-│       │   └── request.js
+│       │   └── user.js
 │       ├── assets/
 │       │   └── .gitkeep
 │       ├── components/
-│       │   └── .gitkeep
+│       │   └── PagePlaceholder.vue
+│       ├── layouts/
+│       │   └── Layout.vue
 │       ├── router/
 │       │   └── index.js
 │       ├── stores/
-│       │   └── index.js
+│       │   └── user.js
+│       ├── utils/
+│       │   └── request.js
 │       ├── views/
-│       │   └── HomeView.vue
+│       │   ├── admin/
+│       │   │   ├── AdminOrders.vue
+│       │   │   ├── AdminRunnerAudit.vue
+│       │   │   ├── AdminStats.vue
+│       │   │   └── AdminUsers.vue
+│       │   ├── Hall.vue
+│       │   ├── Login.vue
+│       │   ├── MyOrders.vue
+│       │   ├── OrderDetail.vue
+│       │   ├── Publish.vue
+│       │   └── Register.vue
 │       ├── App.vue
 │       ├── main.js
 │       └── style.css
@@ -206,21 +222,23 @@ campus-runner/
 | `backend/src/main/resources/application.yml` | 端口、数据源（默认 `campus_runner`，root/123456）、MyBatis、JWT（secret 与 expire=86400000）配置 |
 | `backend/src/main/resources/mapper/` | 6 个 Mapper XML：基础 CRUD、订单抢单乐观锁、管理员用户/订单筛选，以及 `StatsMapper.xml` 中的 COUNT / GROUP BY / DATE(create_time) 聚合 SQL |
 | `backend/src/test/` | 后端单元测试：统一响应、分页、业务异常、全局异常处理、订单状态流转、JWT 工具、登录拦截器与角色权限、Mapper XML 解析 |
-| `frontend/` | Vue 3 + Vite 前端工程 |
-| `frontend/src/main.js` | 前端入口，注册 Pinia、Vue Router、Element Plus（中文语言包） |
-| `frontend/src/App.vue` | 根组件，仅承载 `<router-view />` |
-| `frontend/src/router/` | 路由配置，当前只有首页占位路由 |
-| `frontend/src/stores/` | Pinia 实例，后续按业务拆分 store |
-| `frontend/src/api/` | Axios 实例 `request.js`，后续按模块添加接口文件 |
-| `frontend/src/views/` | 页面组件，当前 `HomeView.vue` 为骨架占位页 |
-| `frontend/src/components/` | 可复用的业务/通用组件（后续补充） |
-| `frontend/src/assets/` | 需要经过 Vite 打包的静态资源（后续补充） |
-| `frontend/vite.config.js` | `@` 路径别名、开发服务器 5173 端口、`/api` 反向代理 |
+| `frontend/` | Vue 3 + Vite 前端工程（Element Plus 按需引入、图标全局注册） |
+| `frontend/src/main.js` | 应用入口：全局注册图标，安装 Pinia 与 Vue Router；引入 ElMessage 样式，Element Plus 组件由 Vite 插件按需加载 |
+| `frontend/src/App.vue` | 根组件：使用 `el-config-provider` 设置中文 locale，内部渲染 `<router-view />` |
+| `frontend/src/router/` | 路由表与全局前置守卫：登录/注册公开；未登录跳转 `/login`；`/admin/*` 仅 `ADMIN` 可访问 |
+| `frontend/src/stores/` | Pinia 用户状态 `user.js`：`token` / `userInfo` / `role`，支持登录、退出、刷新用户信息和 localStorage 持久化 |
+| `frontend/src/utils/` | Axios 实例 `request.js`：注入 JWT 请求头，统一处理 `code`、401、403 和错误提示 |
+| `frontend/src/api/` | 接口模块，当前 `user.js` 已对接登录、注册、用户信息、跑腿员申请和资料修改 |
+| `frontend/src/layouts/` | 主布局 `Layout.vue`：顶部导航、仅管理员可见的管理后台入口、用户头像下拉菜单与个人信息弹窗 |
+| `frontend/src/views/` | 登录、注册页已实现；任务大厅、发单、订单详情、我的订单及管理后台子页面为路由占位页 |
+| `frontend/src/components/` | 可复用组件，当前包含 `PagePlaceholder.vue` |
+| `frontend/src/assets/` | 需要经过 Vite 打包的静态资源目录 |
+| `frontend/vite.config.js` | Vue 插件、Element Plus 自动按需引入、`@` 路径别名、5173 端口与 `/api` → `http://localhost:8080`（`changeOrigin: true`）代理 |
 | `frontend/public/` | 原样拷贝到构建产物的静态文件（当前为 favicon） |
 | `sql/init.sql` | 数据库初始化脚本：创建 `campus_runner`、5 张业务表、索引、外键、CHECK 约束和预置数据 |
 | `.gitignore` | 忽略 `backend/target/`、`frontend/node_modules/`、`frontend/dist/`、日志、IDE 目录、环境变量文件和本地缓存 |
 
-`package-info.java` 用于说明各包职责；用户认证模块之外的业务代码仍会在后续迭代中补充。
+`package-info.java` 用于说明各包职责；前端业务页面仍会在后续迭代中补充。
 
 ## 环境要求
 
@@ -321,15 +339,17 @@ npm run preview
 
 ```bash
 npm create vite@latest frontend -- --template vue
-cd frontend && npm install element-plus axios vue-router pinia echarts
+cd frontend
+npm install element-plus @element-plus/icons-vue axios vue-router pinia echarts
+npm install -D unplugin-auto-import unplugin-vue-components
 ```
 
 ### 4. 前后端联调约定
 
-1. 前端页面通过 `src/api/request.js` 中的 Axios 实例发请求，`baseURL` 为 `/api`。
+1. 前端统一通过 `frontend/src/utils/request.js` 中的 Axios 实例发请求，`baseURL` 为空，调用时使用完整的 `/api/...` 路径；请求拦截器从 localStorage 读取 `token` 并注入 `Authorization: Bearer <token>`。
 2. 开发环境由 `vite.config.js` 将 `/api/**` 转发到 `http://localhost:8080`。
-3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见“统一响应格式”）。
-4. 当前后端已实现认证与用户（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）、评价（`/api/review/**`）、管理员用户/审核/订单总览（`/api/admin/user/**`、`/api/admin/runner/**`、`/api/admin/order/**`）和数据统计（`/api/admin/stats/**`）。调用受保护接口时需携带 `Authorization: Bearer <token>`：无 token、非法或过期 token 返回 401，角色不满足 `@RequireRole` 返回 403；管理员接口要求 `ADMIN` 角色。
+3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见“统一响应格式”）；前端响应拦截器校验 `code !== 200` 并统一提示，业务代码保留完整 `{ code, message, data }` 结构并通过 `res.data` 取业务数据。
+4. 当前后端已实现认证与用户（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）、评价（`/api/review/**`）、管理员用户/审核/订单总览（`/api/admin/user/**`、`/api/admin/runner/**`、`/api/admin/order/**`）和数据统计（`/api/admin/stats/**`）。调用受保护接口时需携带 `Authorization: Bearer <token>`：无 token、非法或过期 token 返回 401，角色不满足 `@RequireRole` 返回 403，管理员接口要求 `ADMIN` 角色。前端已完成登录、注册、用户状态与主布局，业务页面待后续接入。
 
 ## 数据库设计
 
@@ -648,6 +668,8 @@ public Result<UserVO> applyRunner(@RequestAttribute(JwtInterceptor.ATTR_USER_ID)
 
 约定：HTTP 状态码与响应体中的 `code` 保持一致。`GlobalExceptionHandler` 已实现统一异常处理：`BizException` 转换为 `Result.fail(code, message)`，请求体解析失败返回 400，请求方法不支持返回 405，未预期异常转换为 `Result.fail(ResultCode.INTERNAL_ERROR)`；拦截器产生的 401 与 403 也直接写出相同结构的 `Result`。
 
+前端 `frontend/src/utils/request.js` 已按此约定统一处理响应：`code !== 200` 提示并 reject；HTTP 401 清理登录态并跳转 `/login`；HTTP 403 提示无权限；其他错误展示后端 `message`。接口函数保留完整响应对象，业务代码通过 `res.data` 读取业务数据。
+
 ### 工厂方法与使用示例
 
 `Result` 提供以下静态方法：
@@ -720,8 +742,103 @@ throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 
 对应 `PageResult<T>` 的四个字段：`pageNum` 从 1 开始，默认 `pageNum=1`、`pageSize=10`，`pageSize` 最大 100；`total` 为总记录数，`list` 为当前页数据数组。
 
-## 系统接口设计与实现清单
+## 前端基础与接口调用
 
+前端采用 Vue 3 + Vite + Element Plus + Pinia + Vue Router + Axios。目前已搭建可运行的登录、注册、用户状态和主布局基础；任务大厅、发单、订单详情、我的订单和管理后台子页面为路由占位页，等待后续业务迭代。
+
+### Element Plus 按需引入与图标注册
+
+- `vite.config.js` 的 `plugins` 使用 `unplugin-auto-import` 与 `unplugin-vue-components`，并配置 `ElementPlusResolver()`，Element Plus 组件和 API 在编译时按需自动引入；因此不再使用 `app.use(ElementPlus)` 进行全量注册，以满足按需引入要求。
+- `@element-plus/icons-vue` 在 `main.js` 中遍历后使用 `app.component` 全局注册，模板中可以直接使用 `<House />`、`<User />`、`<Lock />` 等图标组件。
+- `main.js` 中引入 `element-plus/es/components/message/style/css`，用于 `request.js` 和页面中显式引入的 `ElMessage`；其他组件样式由 Element Plus 按需插件自动加载。
+- `App.vue` 使用 `el-config-provider` 设置 Element Plus 中文 locale（`zh-cn`）。
+- `main.js` 依次安装 `createPinia()` 与 `router`，保证全局路由守卫可以使用用户 Store。
+
+### 请求封装与统一响应
+
+`frontend/src/utils/request.js` 创建 Axios 实例：
+
+- `baseURL` 为空字符串 `''`，`timeout` 为 `10000`（10 秒）；接口模块使用完整的 `/api/...` 路径，由 Vite 代理转发到后端。
+- 请求拦截器从 `localStorage` 读取 `token`，存在时添加请求头 `Authorization: Bearer <token>`。
+- 响应成功时校验后端统一结构 `{ code, message, data }`：`code !== 200` 使用 `ElMessage.error` 提示并 `Promise.reject`；成功时保留完整响应对象，业务代码通过 `res.data` 取业务数据。HTTP 状态码与业务码保持一致。
+- HTTP `401`：清除 `localStorage` 中的 `token`、`userInfo`、`role`，提示错误，并通过整页跳转 `/login`（已在登录页时不重复刷新，确保 Pinia 内存登录态被重置）。
+- HTTP `403`：统一提示“无权限执行该操作”。
+- 其他 HTTP 错误优先展示后端 `message`；无响应或超时时提示网络/超时信息。
+- 用户、订单、管理端接口全部保持统一响应格式，后端 `Result<T>` 的 `code`、`message`、`data` 字段均不会被前端拦截器丢弃。
+
+### 用户状态（Pinia）
+
+`frontend/src/stores/user.js` 定义 `useUserStore`：
+
+| 类型 | 名称 | 说明 |
+| --- | --- | --- |
+| state | `token` | 登录令牌，初始化时从 localStorage 的 `token` 读取 |
+| state | `userInfo` | 用户信息对象，初始化时从 localStorage 的 `userInfo` JSON 读取 |
+| state | `role` | 当前角色（`USER` / `RUNNER` / `ADMIN`），初始化时从 localStorage 的 `role` 读取 |
+| getter | `isLoggedIn`、`isAdmin`、`displayName` | 登录态、管理员判断、头像下拉显示名称 |
+| action | `login(loginForm)` | 调用登录接口，保存 token、用户信息和角色并持久化 |
+| action | `getUserInfo()` | 调用 `/api/user/info` 刷新用户信息、角色并持久化 |
+| action | `logout()` | 清空内存状态及 localStorage 中 `token`、`userInfo`、`role` |
+
+### 路由与权限守卫
+
+| 路径 | 页面组件 | 访问控制 | 当前状态 |
+| --- | --- | --- | --- |
+| `/login` | `views/Login.vue` | 公开；已登录用户会被重定向 | 已实现 |
+| `/register` | `views/Register.vue` | 公开；已登录用户会被重定向 | 已实现 |
+| `/` | 重定向到 `/hall` | 需登录 | — |
+| `/hall` | `views/Hall.vue` | 需登录 | 占位页 |
+| `/publish` | `views/Publish.vue` | 需登录 | 占位页 |
+| `/order/:id` | `views/OrderDetail.vue` | 需登录 | 占位页 |
+| `/my` | `views/MyOrders.vue` | 需登录 | 占位页 |
+| `/admin` | 重定向到 `/admin/stats` | 需登录且 `role === 'ADMIN'` | — |
+| `/admin/stats` | `views/admin/AdminStats.vue` | 需登录且 `role === 'ADMIN'` | 占位页 |
+| `/admin/users` | `views/admin/AdminUsers.vue` | 需登录且 `role === 'ADMIN'` | 占位页 |
+| `/admin/runner-audit` | `views/admin/AdminRunnerAudit.vue` | 需登录且 `role === 'ADMIN'` | 占位页 |
+| `/admin/orders` | `views/admin/AdminOrders.vue` | 需登录且 `role === 'ADMIN'` | 占位页 |
+| 未匹配路径 | 重定向到 `/hall` | 由守卫决定是否跳转登录 | — |
+
+全局前置守卫逻辑：
+
+1. localStorage/Store 中没有 token 时，仅允许访问 `meta.public` 的 `/login`、`/register`，其余路径重定向到 `/login`。
+2. 已登录用户访问 `/login` 或 `/register` 时，`ADMIN` 重定向到 `/admin/stats`，其他角色重定向到 `/hall`。
+3. 访问 `/admin` 或 `/admin/*`（以及声明了 `meta.requiresAdmin` 的路由）时，若 `userStore.role !== 'ADMIN'`，重定向到首页 `/hall`（首页即 `/hall`）；路由的 `meta.requiresAdmin` 与路径前缀双重校验。
+4. 登录成功后：`ADMIN` 跳转 `/admin/stats`，`USER` / `RUNNER` 跳转 `/hall`。
+5. `router.afterEach` 根据 `meta.title` 设置浏览器标签标题。
+
+### 主布局与登录注册
+
+- `layouts/Layout.vue` 顶部导航包含 Logo、任务大厅、发单、我的订单和管理后台（仅 `ADMIN` 显示）；右侧用户头像下拉包含“个人信息”“申请跑腿员”“退出”。
+- “个人信息”打开弹窗展示用户名、昵称、手机号、角色、跑腿员认证状态、信用分和账号状态；“申请跑腿员”仅普通用户且认证状态为未认证/已驳回时可点击，调用 `applyRunner` 成功后刷新用户信息；“退出”调用 `userStore.logout()` 并跳转 `/login`。
+- `views/Login.vue` 校验用户名必填、不能全为空白，密码必填且不少于 6 位；登录成功后写入 token/用户信息/角色并按角色跳转。
+- `views/Register.vue` 校验用户名必填与长度、密码不少于 6 位、确认密码必填且与密码一致；昵称、手机号选填并限制最大长度；注册成功后跳转登录页并回填用户名。
+- `components/PagePlaceholder.vue` 提供统一占位页样式，供任务大厅、发单、订单详情、我的订单和管理后台子页面使用。
+
+### 前端已对接接口
+
+`frontend/src/api/user.js` 已对接以下后端接口，函数均返回 Promise，解析结果为统一响应对象（业务数据在 `res.data`）：
+
+| API 函数 | 方法与路径 | 调用位置 | 说明 |
+| --- | --- | --- | --- |
+| `login(data)` | `POST /api/user/login` | `Login.vue` → `userStore.login` | 登录并返回 token 与用户信息 |
+| `register(data)` | `POST /api/user/register` | `Register.vue` | 注册普通用户账号 |
+| `getInfo()` | `GET /api/user/info` | `userStore.getUserInfo` | 获取/刷新当前用户信息与角色 |
+| `applyRunner()` | `POST /api/user/runner/apply` | `Layout.vue` 用户下拉 | 普通用户提交跑腿员认证申请 |
+| `updateProfile(data)` | `PUT /api/user/profile` | 已提供 API 函数，个人资料编辑弹窗待后续迭代 | 修改昵称、手机号、头像 |
+
+其余接口的页面接入规划（当前为占位页，接口已存在于后端）：
+
+| 页面 | 后续将接入的接口组 |
+| --- | --- |
+| 任务大厅 | `GET /api/task-type/list`、`GET /api/order/hall` |
+| 发单 | `POST /api/order` |
+| 订单详情 | `GET /api/order/{id}`、`PUT /api/order/{id}/grab`、`PUT /api/order/{id}/deliver`、`PUT /api/order/{id}/confirm`、`PUT /api/order/{id}/cancel`、`POST /api/review`、`GET /api/review/order/{id}` |
+| 我的订单 | `GET /api/order/my-published`、`GET /api/order/my-taken` |
+| 管理后台 | `/api/admin/user/**`、`/api/admin/runner/**`、`/api/admin/order/**`、`/api/admin/stats/**` |
+
+接口的请求参数、权限、返回字段和错误码详见下一节“系统接口设计与实现清单”。
+
+## 系统接口设计与实现清单
 > 本节记录系统当前已实现的全部接口。认证与用户（`/api/user/**`）、任务类型（`/api/task-type/**`）、订单（`/api/order/**`）、评价（`/api/review/**`）、管理端用户/审核/订单（`/api/admin/user/**`、`/api/admin/runner/**`、`/api/admin/order/**`）和数据统计（`/api/admin/stats/**`）均已实现。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
 
 ### 通用约定
@@ -1004,9 +1121,18 @@ LIMIT #{limit};
   - 订单、评价、管理员用户/审核写操作均使用 `@Transactional`，校验数据归属、角色与合法状态流转，并对关键更新加行锁；
 - 5 个实体类、5 个实体 Mapper 接口 + `StatsMapper` 共 6 个 Mapper 接口与 6 个 XML：基础 CRUD、`SysUserMapper` 的查重/信用分/管理员查询/待审核查询/行锁、`TaskTypeMapper.selectEnabledList`、`OrderTaskMapper` 的大厅/我的订单/管理员总览/行锁/乐观锁方法、`OrderTrackMapper.selectByOrderId`、`ReviewMapper.selectByOrderId` / `selectByOrderAndReviewer`、`StatsMapper` 的四个聚合查询；
 - 数据库初始化脚本 `sql/init.sql`：5 张表、主键、唯一键、外键、CHECK 约束、订单 `status` 与 `create_time` 索引，以及 3 个演示账号和 6 条任务类型数据；
-- 前端 Vite + Vue 3 工程、Element Plus / Pinia / Vue Router / Axios / ECharts 依赖、Pinia/Router/Element Plus 入口接入、Axios 实例与 `/api` 代理；
+- 前端基础（Vue 3 + Vite）：
+  - Element Plus 按需引入（`unplugin-auto-import` + `unplugin-vue-components` + `ElementPlusResolver`）、图标全局注册、`el-config-provider` 中文 locale；
+  - `utils/request.js` Axios 实例（`baseURL=''`、10 秒超时、JWT 请求头、`code`/401/403 统一处理及错误提示）；
+  - `stores/user.js` Pinia 用户状态（`token` / `userInfo` / `role`）与 localStorage 持久化，`login` / `logout` / `getUserInfo` action；
+  - `api/user.js` 用户接口模块（登录、注册、用户信息、跑腿员申请、资料修改）；
+  - `router/index.js` 路由表与全局守卫（未登录跳转 `/login`，`/admin/*` 仅 `ADMIN` 可访问）；
+  - `layouts/Layout.vue` 顶部导航、管理员入口、用户头像下拉（个人信息 / 申请跑腿员 / 退出）；`views/Login.vue`、`views/Register.vue` 表单校验与登录后按角色跳转；
+  - 任务大厅、发单、订单详情、我的订单和管理后台子页面的路由占位页；
+  - Vite 开发服务器 `/api` → `http://localhost:8080` 代理（`changeOrigin: true`）；
+  - 已执行 `npm run build` 验证生产构建通过；
 - 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML 解析，共 28 个用例；Mapper XML 测试已覆盖管理端新增语句）；
-- 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、订单/轨迹/评价核心实现、管理员与统计实现说明、统一响应规范、接口设计与实现清单及统计聚合 SQL。
+- 本 README 中的数据库设计说明、后端基础设施说明、`@RequireRole` 实现说明、订单/轨迹/评价核心实现、管理员与统计实现说明、统一响应规范、前端基础与接口调用、接口设计与实现清单及统计聚合 SQL。
 
 尚未包含（后续迭代）：
 
@@ -1014,7 +1140,8 @@ LIMIT #{limit};
 - 任务类型启用/禁用状态（当前表没有该字段）；
 - 参数校验（Bean Validation）、登出/刷新令牌、服务端实时角色校验（当前 JWT 角色在重新登录后生效）、订单通知/消息推送等增强能力；
 - 业务接口的自动化集成测试（当前已用临时 MySQL 做端到端验证，但未提交集成测试代码）；
-- 前端业务页面、Pinia 业务 store、API 模块、ECharts 图表页面（后端统计接口已就绪）；
+- 前端业务页面（任务大厅、发单、订单详情、我的订单、管理后台各页面）及其对应的 order/task-type/review/admin/stats API 模块、ECharts 图表页面（当前为占位页，后端接口已就绪）；
+- 个人信息编辑弹窗（`updateProfile` API 已提供，编辑界面尚未接入）；
 - 生产部署配置与完整测试用例。
 
-建议后续按“前端页面联调（含 ECharts 统计图表）→ 管理员取消订单/任务类型维护等扩展 → 自动化集成测试与部署”的顺序推进。
+建议后续按“前端业务页面联调（任务大厅、发单、订单、我的订单、管理后台与 ECharts 统计图表）→ 管理员取消订单/任务类型维护等扩展 → 自动化集成测试与部署”的顺序推进。

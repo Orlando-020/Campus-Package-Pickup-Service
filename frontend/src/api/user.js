@@ -1,0 +1,39 @@
+import request from '@/utils/request'
+
+/**
+ * 用户登录。
+ * @param {{ username: string, password: string }} data 登录表单
+ */
+export function login(data) {
+  return request.post('/api/user/login', data)
+}
+
+/**
+ * 用户注册。
+ * @param {{ username: string, password: string, nickname?: string, phone?: string, role?: string }} data 注册表单
+ */
+export function register(data) {
+  return request.post('/api/user/register', data)
+}
+
+/**
+ * 查询当前登录用户信息。
+ */
+export function getInfo() {
+  return request.get('/api/user/info')
+}
+
+/**
+ * 普通用户提交跑腿员认证申请。
+ */
+export function applyRunner() {
+  return request.post('/api/user/runner/apply')
+}
+
+/**
+ * 修改当前用户资料。
+ * @param {{ nickname?: string, phone?: string, avatar?: string }} data 需要更新的字段
+ */
+export function updateProfile(data) {
+  return request.put('/api/user/profile', data)
+}

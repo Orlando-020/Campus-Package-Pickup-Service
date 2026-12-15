@@ -1,16 +1,21 @@
 import { createApp } from 'vue'
-import ElementPlus from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import 'element-plus/dist/index.css'
+import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import { createPinia } from 'pinia'
+// ElMessage 在 request.js 中显式引入，这里补充它依赖的样式；
+// 其余 Element Plus 组件样式由 vite.config.js 中的按需引入插件自动加载。
+import 'element-plus/es/components/message/style/css'
 import './style.css'
 import App from './App.vue'
 import router from './router'
-import pinia from './stores'
 
 const app = createApp(App)
 
-app.use(pinia)
+// 图标全局注册，模板中可直接使用 <House />、<User /> 等图标组件
+for (const [name, component] of Object.entries(ElementPlusIconsVue)) {
+  app.component(name, component)
+}
+
+app.use(createPinia())
 app.use(router)
-app.use(ElementPlus, { locale: zhCn })
 
 app.mount('#app')
