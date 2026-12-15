@@ -1,0 +1,64 @@
+# 一键部署：MySQL 8 + Spring Boot 后端 + Nginx 托管 Vue 3 前端
+# 使用前复制 .env.example 为 .env，并按需修改密码和 JWT 密钥
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-campus_root_password}
+      MYSQL_DATABASE: campus_runner
+      MYSQL_USER: campus
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-campus_app_password}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # 首次创建数据卷时自动初始化数据库、表、测试账号和任务类型
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/campus_runner?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+      SPRING_DATASOURCE_USERNAME: campus
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-campus_app_password}
+      JWT_SECRET: ${JWT_SECRET:-campus-runner-jwt-secret-change-me-in-production-2026}
+      APP_UPLOAD_DIR: /app/upload
+      APP_ORDER_AUTO_CANCEL_ENABLED: ${APP_ORDER_AUTO_CANCEL_ENABLED:-true}
+      APP_ORDER_AUTO_CANCEL_GRACE_MINUTES: ${APP_ORDER_AUTO_CANCEL_GRACE_MINUTES:-30}
+      APP_ORDER_AUTO_CANCEL_FIXED_DELAY_MS: ${APP_ORDER_AUTO_CANCEL_FIXED_DELAY_MS:-60000}
+      APP_ORDER_AUTO_CANCEL_INITIAL_DELAY_MS: ${APP_ORDER_AUTO_CANCEL_INITIAL_DELAY_MS:-30000}
+      TZ: Asia/Shanghai
+    volumes:
+      - backend_uploads:/app/upload
+
+  nginx:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  mysql_data:
+  backend_uploads:

@@ -6,10 +6,10 @@ spring:
     name: campus-runner
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    # 本地 MySQL 8 的 campus_runner 库（root/123456，仅课程本地环境使用）
-    url: "jdbc:mysql://localhost:3306/campus_runner?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
-    username: root
-    password: 123456
+    # 可通过环境变量覆盖，默认值用于本地课程环境（root/123456）
+    url: "${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/campus_runner?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}"
+    username: "${SPRING_DATASOURCE_USERNAME:root}"
+    password: "${SPRING_DATASOURCE_PASSWORD:123456}"
   servlet:
     multipart:
       max-file-size: 5MB
@@ -24,20 +24,20 @@ mybatis:
 
 # JWT 配置（JwtUtil 用于签发与校验令牌，JwtInterceptor 用于登录校验和角色权限校验）
 jwt:
-  # HS256 要求密钥长度不少于 32 字节；这是本地开发占位密钥，生产环境必须替换
-  secret: campus-runner-jwt-secret-key-change-me-in-production-2026
+  # HS256 要求密钥长度不少于 32 字节；生产环境通过 JWT_SECRET 覆盖
+  secret: "${JWT_SECRET:campus-runner-jwt-secret-key-change-me-in-production-2026}"
   # 令牌有效期，单位毫秒（86400000 = 24 小时）
-  expire: 86400000
+  expire: "${JWT_EXPIRE:86400000}"
 
 # 本地图片上传配置：文件保存目录，启动后通过 /uploads/** 静态访问
 app:
   upload:
-    dir: upload
+    dir: "${APP_UPLOAD_DIR:upload}"
   order:
     auto-cancel:
-      enabled: true
+      enabled: "${APP_ORDER_AUTO_CANCEL_ENABLED:true}"
       # X：超过 expect_time 后的小时/分钟宽限期（这里以分钟为单位）
-      grace-minutes: 30
+      grace-minutes: "${APP_ORDER_AUTO_CANCEL_GRACE_MINUTES:30}"
       # 调度间隔和首次延迟，单位毫秒
-      fixed-delay-ms: 60000
-      initial-delay-ms: 30000
+      fixed-delay-ms: "${APP_ORDER_AUTO_CANCEL_FIXED_DELAY_MS:60000}"
+      initial-delay-ms: "${APP_ORDER_AUTO_CANCEL_INITIAL_DELAY_MS:30000}"

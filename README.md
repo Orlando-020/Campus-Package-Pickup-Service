@@ -22,7 +22,7 @@
 | `RUNNER` 跑腿员 | 接单方 | 在已认证且启用的前提下浏览大厅、抢单、开始配送、查看我接的单、评价发布方 |
 | `ADMIN` 管理员 | 平台运营方 | 用户管理、跑腿员认证审核、全平台订单总览、数据统计看板 |
 
-项目还提供 JWT 无状态认证、BCrypt 密码加密、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、ECharts 管理端看板，以及基于 H2 的 MockMvc 自动化测试。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
+项目还提供 JWT 无状态认证、BCrypt 密码加密、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、ECharts 管理端看板、基于 H2 的 MockMvc 自动化测试，以及 Docker Compose 一键部署方案。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 二、技术栈
 
@@ -44,6 +44,7 @@
 | HTTP 客户端 | Axios | 1.22.0 |
 | 数据可视化 | ECharts | 6.1.0 |
 | 按需引入工具 | unplugin-auto-import / unplugin-vue-components | 21.1.0 / 32.1.0 |
+| 部署 | Docker Compose、Nginx | 多阶段镜像；Nginx 托管前端并代理 `/api`、`/uploads` |
 
 后端默认监听 `8080` 端口，前端 Vite 开发服务器监听 `5173` 端口，并通过 `/api` 代理访问后端。前端使用 Element Plus 按需引入和图标全局注册，管理端使用 ECharts 按模块引入。
 
@@ -494,6 +495,8 @@ LIMIT #{limit}
 ```text
 campus-runner/
 ├── backend/
+│   ├── Dockerfile                              # 多阶段构建：Maven + JDK 21 打包 → Temurin 21 JRE 运行
+│   ├── .dockerignore
 │   ├── pom.xml                                 # Spring Boot、MyBatis、MySQL、JWT、BCrypt、H2(test)
 │   └── src/
 │       ├── main/
@@ -519,7 +522,7 @@ campus-runner/
 │       │   │   │   └── JwtUtil.java             # JWT 签发与解析
 │       │   │   └── vo/                          # 返回给前端的视图对象（含 UploadVO）
 │       │   └── resources/
-│       │       ├── application.yml              # 数据源、MyBatis、JWT、multipart、上传目录、超时自动取消配置
+│       │       ├── application.yml              # 数据源、MyBatis、JWT、multipart、上传目录、超时自动取消配置（支持环境变量覆盖）
 │       │       └── mapper/                      # 6 个 MyBatis XML（订单、轨迹、评价、用户、类型、统计）
 │       └── test/
 │           ├── java/com/campus/runner/
@@ -533,6 +536,9 @@ campus-runner/
 │               ├── application-test.yml         # test profile（H2 + 测试上传目录 + 关闭真实调度）
 │               └── schema-test.sql              # H2 测试表结构
 ├── frontend/
+│   ├── Dockerfile                              # 多阶段构建：Node 22 构建 → Nginx 1.27 托管
+│   ├── .dockerignore
+│   ├── nginx.conf                              # SPA 路由回退与 /api、/uploads 反向代理
 │   ├── package.json / package-lock.json
 │   ├── vite.config.js                           # Vue 插件、Element Plus 按需引入、/api 与 /uploads 代理、5173 端口
 │   ├── index.html
@@ -560,12 +566,15 @@ campus-runner/
 │       ├── main.js
 │       └── style.css
 ├── docs/
+│   ├── DEPLOYMENT.md                            # Docker Compose 部署、运维与故障排查说明
 │   ├── TESTING.md                               # 测试说明、用例结果、潜在问题清单
 │   └── screenshots/                             # 功能截图目录（当前为占位，待补充）
 ├── sql/
 │   ├── init.sql                                 # 建库、建表、索引、CHECK、外键、测试账号和任务类型
 │   └── migration_20261215_order_photos.sql      # 旧库升级：增加快递单/送达照片字段
 ├── README.md
+├── docker-compose.yml                           # MySQL + 后端 + Nginx 三服务编排
+├── .env.example                                 # 部署环境变量模板
 └── .gitignore
 ```
 
@@ -579,12 +588,14 @@ campus-runner/
 | Node.js | **18+** | 建议使用 20.19+ 或 22.12+；`frontend/package.json` 中 `engines.node` 声明为 `^20.19.0 || >=22.12.0`，Vite 8 构建请以该版本为准 |
 | npm | 随 Node.js 安装 | 前端包管理 |
 | 浏览器 | Chrome / Edge / Firefox 等现代浏览器 | 访问前端页面 |
+| Docker（可选） | Docker Engine 24+ / Compose v2 | 使用一键部署时需要；本地开发可不安装 |
 
 其他要求：
 
 - 本机需能访问 `8080`（后端）和 `5173`（前端）端口；
 - 导入 `sql/init.sql` 的 MySQL 账号需要具备建库、建表和插入数据的权限；
 - 后端进程需要对上传目录有写权限（`app.upload.dir` 默认值为 `upload`，相对于后端启动目录）；
+- 也可以使用 Docker Compose 一键启动 MySQL、后端与 Nginx 前端，见“十一、Docker 部署”；
 - 后端自动化测试使用 `test` profile 和 H2 内存数据库，运行测试不要求本机已启动 MySQL。
 
 ## 七、启动步骤
@@ -594,6 +605,8 @@ campus-runner/
 ```text
 导入 sql/init.sql → cd backend && mvn spring-boot:run → cd frontend && npm i && npm run dev
 ```
+
+除本地开发启动外，也支持通过 Docker Compose 一键启动 MySQL、后端和 Nginx 前端，见“十一、Docker 部署”。
 
 具体步骤如下。
 
@@ -622,6 +635,8 @@ spring:
     username: root          # 按本机情况修改
     password: 123456        # 按本机情况修改
 ```
+
+`application.yml` 支持通过 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`JWT_SECRET`、`APP_UPLOAD_DIR`、`APP_ORDER_AUTO_CANCEL_*` 等环境变量覆盖默认配置；Docker 部署时由 Compose 注入这些变量。
 
 ### 2. 启动后端
 
@@ -687,6 +702,7 @@ npm run build
 ### 通用约定
 
 - Base URL：`http://localhost:8080/api`；
+- Docker Compose 部署时通过 Nginx 访问，默认 API 基址仍为 `http://localhost:8080/api`（端口由 `WEB_PORT` 决定）；Nginx 只做反向代理，不改写路径，也不改变统一 `Result` 响应结构；
 - 除注册、登录外，所有接口都需要在请求头携带 `Authorization: Bearer <token>`；
 - 图片上传接口使用 `multipart/form-data`，文件字段名为 `file`；成功后返回 `url`（形如 `/uploads/<uuid>.<ext>`），该 URL 可通过 `http://localhost:8080` 加路径直接访问；
 - 统一响应格式：
@@ -741,6 +757,8 @@ npm run build
 本期新增的超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口；因此上述接口设计清单仍为 28 个，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
 
 信用分字段 `publisherCreditScore` 已补充到任务大厅及订单列表/详情返回对象中，字段值由服务端实时读取 `sys_user.credit_score`；用户自身信用分仍通过 `GET /api/user/info` 的 `creditScore` 返回，接口数量和路径不变。
+
+Docker 部署不会新增或修改 HTTP 接口，接口清单仍为上述 28 个；Nginx 只托管前端静态资源，并将 `/api`、`/uploads` 转发到后端。
 
 ## 十、功能截图占位
 
@@ -811,3 +829,42 @@ npm run build
 > 说明：展示跑腿员在“开始配送”弹窗中使用 `el-upload` 上传送达照片、查看缩略图预览，并提交后回到订单详情的流程。
 >
 > 截图占位：待补充实际截图。
+
+## 十一、Docker 部署
+
+项目提供多阶段 Dockerfile 和 Docker Compose 一键部署方案，将 MySQL 8、Spring Boot 后端和 Nginx 托管的前端组合在一起：
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/Dockerfile` | 多阶段构建：Maven + JDK 21 打包，Temurin 21 JRE 运行 |
+| `backend/.dockerignore` | 排除构建产物、上传文件和 IDE 文件 |
+| `frontend/Dockerfile` | 多阶段构建：Node 22 构建 Vue 3 产物，Nginx 1.27 托管 |
+| `frontend/.dockerignore` | 排除 `node_modules`、`dist` 等 |
+| `frontend/nginx.conf` | SPA 路由回退，将 `/api`、`/uploads` 反向代理到后端 |
+| `docker-compose.yml` | 编排 `mysql`、`backend`、`nginx` 三个服务 |
+| `.env.example` | 端口、MySQL 密码、JWT 密钥和定时任务配置模板 |
+| `docs/DEPLOYMENT.md` | 完整部署、运维、升级、备份与故障排查说明 |
+
+**快速启动**：
+
+```bash
+cp .env.example .env
+# 修改 .env 中的 MYSQL_ROOT_PASSWORD、MYSQL_PASSWORD、JWT_SECRET
+docker compose up -d --build
+docker compose ps
+```
+
+Windows PowerShell 可用 `Copy-Item .env.example .env` 复制环境文件。启动完成后访问：
+
+```text
+http://localhost:8080
+```
+
+- 默认只暴露 Nginx 的 `${WEB_PORT:-8080}` 到宿主机；MySQL 和后端仅在 Compose 内部网络可达；
+- Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，28 个接口及统一 `Result{code,message,data}` 响应保持不变；
+- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 48 个测试全部通过）；
+- MySQL 数据持久化在 `mysql_data` 卷，上传图片持久化在 `backend_uploads` 卷；`sql/init.sql` 只在首次创建空数据卷时执行；
+- 需要重置演示数据时执行 `docker compose down -v`，然后重新执行 `docker compose up -d --build`（会删除数据库和上传文件）；
+- 默认演示账号仍为 `admin/admin123`、`student/student123`、`runner01/runner123`。
+
+完整的变量说明、首次初始化、数据库迁移、备份恢复、日志排查和安全部署建议见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
