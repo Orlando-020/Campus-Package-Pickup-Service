@@ -2,7 +2,7 @@
 
 前后端分离的校园跑腿代取平台课程项目。后端使用 Spring Boot + MyBatis + MySQL，前端使用 Vue 3 + Vite + Element Plus。
 
-> 当前处于**工程骨架阶段**：已完成基础工程搭建、统一响应结构、系统接口设计清单和数据库初始化脚本；登录、下单、接单等业务功能将在后续迭代中实现。
+> 当前处于**工程骨架阶段**：已完成基础工程、数据库初始化脚本、统一响应结构和系统接口设计清单；登录、下单、接单等业务代码将在后续迭代中实现。
 
 ## 技术栈
 
@@ -12,7 +12,7 @@
 | 后端语言 | Java | 21 |
 | 构建工具 | Maven | 3.9+ |
 | 持久层 | MyBatis Spring Boot Starter | 3.0.5 |
-| 数据库 | MySQL | 8.0+ |
+| 数据库 | MySQL | 8.0.16+（使用 CHECK 约束） |
 | JWT | JJWT（api / impl / jackson） | 0.12.7 |
 | 密码加密 | spring-security-crypto（仅 BCrypt） | 由 Spring Boot BOM 管理 |
 | 辅助库 | Lombok、commons-lang3 | 由 Spring Boot BOM 管理 |
@@ -88,7 +88,7 @@ campus-runner/
 │       ├── main.js
 │       └── style.css
 ├── sql/
-│   └── 01_init.sql
+│   └── init.sql
 ├── .gitignore
 └── README.md
 ```
@@ -121,16 +121,16 @@ campus-runner/
 | `frontend/src/assets/` | 需要经过 Vite 打包的静态资源（后续补充） |
 | `frontend/vite.config.js` | `@` 路径别名、开发服务器 5173 端口、`/api` 反向代理 |
 | `frontend/public/` | 原样拷贝到构建产物的静态文件（当前为 favicon） |
-| `sql/` | 数据库脚本目录；`01_init.sql` 目前只创建 `campus_runner` 数据库 |
+| `sql/init.sql` | 数据库初始化脚本：创建 `campus_runner`、5 张业务表、索引、外键、CHECK 约束和预置数据 |
 | `.gitignore` | 忽略 `backend/target/`、`frontend/node_modules/`、`frontend/dist/`、日志、IDE 目录、环境变量文件和本地缓存 |
 
 每个 Java 业务包下的 `package-info.java` 只用于保留包目录并说明该包的职责，不代表已存在业务代码。
 
 ## 环境要求
 
-- JDK 21（已验证：Microsoft OpenJDK 21.0.13.1）
-- Maven 3.9+（已验证：3.9.16）
-- MySQL 8.0+
+- JDK 21
+- Maven 3.9+
+- MySQL 8.0.16+（脚本使用 CHECK 约束，8.0.16 起才会真正生效；脚本已在 MySQL 8.0.46 上验证）
 - Node.js `^20.19.0 || >=22.12.0`（已验证：Node.js 26.13.1、npm 11.20.0）
 
 ## 快速开始
@@ -139,16 +139,28 @@ campus-runner/
 
 ```bash
 cd campus-runner
-mysql -u root -p < sql/01_init.sql
+mysql -u root -p < sql/init.sql
 ```
 
 Windows PowerShell 不支持 `<` 输入重定向，可改用：
 
 ```powershell
-Get-Content .\sql\01_init.sql | mysql -u root -p
+cmd /c "mysql -u root -p --default-character-set=utf8mb4 < sql\init.sql"
 ```
 
-`01_init.sql` 只创建 `campus_runner` 数据库（`utf8mb4`），业务表结构会在后续步骤补充。也可以在 MySQL 客户端中直接执行该文件的内容。
+> **注意**：`sql/init.sql` 会先按外键依赖逆序删除 5 张旧表，再重新建表并写入预置数据，重复执行会清空这 5 张表之前的数据。它适合课程演示和初始化环境，不要在有重要数据的库上直接执行。
+>
+> 脚本执行完成后会：创建 `campus_runner` 数据库和 5 张表，写入 3 个演示账号和 6 条任务类型数据。
+
+演示账号（明文密码仅用于课程演示，SQL 中 `password` 存的是 BCrypt 密文）：
+
+| 用户名 | 明文密码 | 角色 | cert_status | 说明 |
+| --- | --- | --- | --- | --- |
+| `admin` | `admin123` | `ADMIN` | 0 | 平台管理员 |
+| `student` | `student123` | `USER` | 0 | 普通用户 |
+| `runner01` | `runner123` | `RUNNER` | 2 | 已通过认证的跑腿员 |
+
+> 这三个账号仅用于本地演示。部署到真实环境前必须修改密码，并且不要把真实密码写进仓库。
 
 ### 2. 启动后端
 
@@ -221,8 +233,139 @@ cd frontend && npm install element-plus axios vue-router pinia echarts
 
 1. 前端页面通过 `src/api/request.js` 中的 Axios 实例发请求，`baseURL` 为 `/api`。
 2. 开发环境由 `vite.config.js` 将 `/api/**` 转发到 `http://localhost:8080`。
-3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见下一节）。
+3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见“统一响应格式”）。
 4. 当前后端尚未实现认证与业务接口；登录、JWT 校验、全局异常处理等会在后续步骤接入。
+
+## 数据库设计
+
+数据库脚本见 [`sql/init.sql`](sql/init.sql)。数据库为 `campus_runner`，字符集 `utf8mb4`，排序规则 `utf8mb4_0900_ai_ci`，全部使用 InnoDB 引擎；每张表和每个字段都有 COMMENT。
+
+### 表关系
+
+```text
+sys_user  1 ──── N  order_task      （publisher_id，发布者）
+sys_user  1 ──── N  order_task      （runner_id，接单跑腿员，可空）
+task_type 1 ──── N  order_task      （task_type_id）
+order_task 1 ─── N  order_track     （order_id，状态轨迹）
+order_task 1 ─── N  review          （order_id，每单最多两条评价）
+sys_user  1 ──── N  order_track     （operator_id，操作人，可空）
+sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
+```
+
+| 表名 | 中文名 | 作用 |
+| --- | --- | --- |
+| `sys_user` | 用户表 | 统一存储普通用户、跑腿员、管理员；包含角色、跑腿员认证状态、信用分、账号状态 |
+| `task_type` | 任务类型表 | 维护取快递、代买、代送文件、打印、排队、其他 6 类任务，供发布订单时选择 |
+| `order_task` | 订单主表 | 存储订单编号、任务类型、发布者、接单跑腿员、赏金、地址、状态、乐观锁版本等 |
+| `order_track` | 订单轨迹表 | 记录订单每次状态变更及操作人，用于订单进度时间线 |
+| `review` | 评价表 | 记录订单完成后发布者与跑腿员之间的双向评价 |
+
+### 建表设计说明（答辩讲解）
+
+以下按表说明每个设计点的原因。SQL 中每一列也都有对应的 `COMMENT`，可以直接对照 `sql/init.sql` 讲解。
+
+#### 1. `sys_user` 用户表
+
+- **三种角色共用一张表**：普通用户、跑腿员、管理员都需要登录、昵称、手机号、头像、状态等公共字段，放在同一张 `sys_user` 表可以避免重复的账号逻辑；用 `role` 区分角色，登录后由同一个认证流程处理。
+- **`id BIGINT NOT NULL AUTO_INCREMENT`**：代理主键，自增、无业务含义；其他表的用户外键统一使用 `BIGINT`，与主键类型保持一致。
+- **`username VARCHAR(50)` + 唯一索引**：登录账号唯一，使用 `uk_sys_user_username` 唯一索引在数据库层兜底防止重复注册。
+- **`password VARCHAR(100)`**：只保存 BCrypt 密文。BCrypt 结果固定 60 个字符，因此预留到 100 个字符；明文密码不落库。预置账号的密文由 Spring Security 的 `BCryptPasswordEncoder` 同款算法生成（cost=10，`$2a$` 前缀）。
+- **`nickname`、`phone`、`avatar`**：基础资料。昵称非空并给默认空字符串，手机号、头像允许为空，方便注册时逐步完善资料。
+- **`role VARCHAR(20)`**：取值 `USER / RUNNER / ADMIN`，默认 `USER`。这里用 `VARCHAR` 而不是 `ENUM`，一是需求要求 `VARCHAR(20)`，二是后续如果要增加角色，修改 CHECK 约束比修改 ENUM 定义更灵活。`CHECK` 约束在数据库层限制非法角色。
+- **`cert_status TINYINT`**：单独记录跑腿员认证进度：`0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。把“角色”和“认证状态”拆开的原因是：普通用户提交认证申请时角色仍然是 `USER`，审核通过后才把 `role` 升级为 `RUNNER`；申请被驳回时保留 `cert_status=3`，用户仍然可以重新申请。这比只有角色字段更能表达认证流程。
+- **`credit_score INT`**：信用分，默认 `100`，`CHECK (credit_score >= 0)` 防止出现负分。后续可由订单完成、取消、评价等业务调整。
+- **`status TINYINT`**：账号状态，`1` 正常、`0` 禁用。用户不做物理删除，而是禁用，保证历史订单和评价仍能关联到用户，避免外键悬空或历史数据丢失。
+- **`create_time` / `update_time`**：`DATETIME` 类型，默认 `CURRENT_TIMESTAMP`；`update_time` 额外设置 `ON UPDATE CURRENT_TIMESTAMP`，记录更新时自动刷新，业务代码无需手动维护。
+- **索引**：`uk_sys_user_username` 保证账号唯一；`idx_sys_user_role_status (role, status)` 服务管理端按角色、状态筛选；`idx_sys_user_cert_status` 服务管理员查询待审核跑腿员列表。
+- **CHECK 约束**：角色、认证状态、信用分、账号状态的取值都在数据库层校验，防止绕过应用直接写库造成脏数据。
+
+#### 2. `task_type` 任务类型表
+
+- **独立字典表**：任务类型是固定的业务字典（取快递、代买、代送文件、打印、排队、其他）。独立成表后，`order_task.task_type_id` 可以通过外键引用，避免订单表里直接存中文字符串造成冗余和不一致。
+- **`name VARCHAR(30)` + 唯一索引**：任务类型名称不能重复；`uk_task_type_name` 保证六个类型唯一。
+- **`icon VARCHAR(255)`**：保存前端图标标识（如 `express`、`shopping`）或图片 URL，具体图标由前端映射；默认空字符串避免 NULL 参与前端判断。
+- **`sort_order INT`**：排序值，数值越小越靠前，前端按此字段升序展示；建普通索引 `idx_task_type_sort_order` 支持排序查询。
+- **为什么没有 `update_time`**：任务类型属于初始化字典数据，课程项目中只读，需求只要求 `create_time`，保持字段精简。
+- **外键删除策略**：`order_task.task_type_id` 对 `task_type.id` 使用 `RESTRICT`，已经被订单引用的任务类型不允许物理删除，避免历史订单失去类型信息。
+
+#### 3. `order_task` 订单主表
+
+- **`id` 与 `order_no` 分离**：`id` 是自增主键，供外键关联；`order_no VARCHAR(64)` 是展示给用户的业务订单号，加唯一索引 `uk_order_task_order_no`。两个“编号”分离，后续改订单号生成规则不会影响主键和外键。
+- **`task_type_id`、`publisher_id`、`runner_id` 外键**：分别关联任务类型、发布者、接单跑腿员。发布者必填；`runner_id` 可空，未接单时为 `NULL`，接单成功后写入跑腿员 ID。外键统一 `ON DELETE RESTRICT`，因为用户只做禁用、订单只做取消，不做物理删除；这样能保留完整历史。
+- **`reward DECIMAL(10,2)`**：赏金用定点数，不用 `FLOAT/DOUBLE`，避免金额计算精度丢失；`DECIMAL(10,2)` 表示总共最多 10 位、其中 2 位小数，单位元。`CHECK (reward >= 0)` 在数据库层防止负数赏金，具体“必须大于 0”的规则由业务层校验。
+- **`pickup_addr`、`delivery_addr`、`contact` 必填**：取件/购买地点、送达地点、联系方式是订单履约必需信息，设置为 `NOT NULL`；`remark` 允许为空，存放取件码、物品信息、特殊要求等补充说明。
+- **`expect_time DATETIME`**：期望完成时间，用 `DATETIME` 便于比较和按时间查询。
+- **`status VARCHAR(20)`**：订单生命周期状态，默认 `PENDING`：
+  - `PENDING` 待接单；
+  - `ACCEPTED` 已接单，等待取件；
+  - `DELIVERING` 配送中，跑腿员已取件；
+  - `DONE` 已完成，等待双方评价；
+  - `REVIEWED` 双方均已评价；
+  - `CANCELLED` 已取消。
+  用 `VARCHAR(20)` + CHECK 约束而不是 ENUM，与角色字段同理：可读性好、后续扩展状态时只需调整 CHECK。状态机由业务层控制：`PENDING → ACCEPTED → DELIVERING → DONE → REVIEWED`，以及取消分支 `PENDING/ACCEPTED/DELIVERING → CANCELLED`（管理员）。
+- **`version INT DEFAULT 0`（抢单乐观锁）**：多个跑腿员同时抢同一单时，如果直接“先查再改”容易发生并发重复接单。接单 SQL 使用条件更新：
+  ```sql
+  UPDATE order_task
+  SET runner_id = ?, status = 'ACCEPTED', version = version + 1
+  WHERE id = ? AND status = 'PENDING' AND version = ?
+  ```
+  只有一个事务能更新成功（影响行数为 1），其他事务影响行数为 0，业务层返回 `409` 冲突。这样不需要 `SELECT ... FOR UPDATE` 悲观锁，并发性能更好，也正好利用了 `version` 字段。
+- **`create_time` / `update_time`**：创建时间、更新时间自动维护；`CHECK (version >= 0)` 防止版本号为负。
+- **索引设计**：
+  - `uk_order_task_order_no (order_no)`：订单号唯一；
+  - `idx_order_task_status (status)`：按状态筛选（接单大厅、管理端列表、统计）；
+  - `idx_order_task_create_time (create_time)`：按创建时间排序/范围查询；
+  - `idx_order_task_task_type_id`、`idx_order_task_publisher_id`、`idx_order_task_runner_id`：外键列索引。InnoDB 要求外键列有索引，同时也能加速“某发布者的订单”“某跑腿员接的单”“按任务类型筛选”等查询。
+  - 后续如果接单大厅的 `WHERE status = 'PENDING' ORDER BY create_time DESC` 查询量很大，可以进一步把两个索引合并为组合索引 `(status, create_time)` 做覆盖优化；当前按需求分别建立两个普通索引，结构更直观。
+- **CHECK 约束**：`status` 只能取 6 个状态值、`reward >= 0`、`version >= 0`、`runner_id` 为空或不能等于 `publisher_id`（数据库层兜底禁止接自己的单）。
+
+#### 4. `order_track` 订单轨迹表
+
+- **为什么要轨迹表**：订单状态每次变化都需要留下记录，让发布者、跑腿员和管理员能看到完整时间线，出现纠纷时也可追溯；它和订单主表是“一对多”关系。
+- **`order_id`**：外键关联 `order_task.id`，`ON DELETE CASCADE`：轨迹离开订单没有独立意义，若订单被物理删除，轨迹随之清理；正常业务流程只取消订单、不物理删除，所以历史轨迹仍会保留。
+- **`from_status`、`to_status VARCHAR(20)`**：分别记录变更前、变更后状态。发布订单时没有“变更前状态”，所以 `from_status` 允许为 `NULL`；后续接单、取件、完成、取消、双方评价完成等都会写入前后状态。字段与 `order_task.status` 保持相同类型和 CHECK 约束，保证轨迹状态值合法。
+- **`operator_id`**：本次操作人，关联 `sys_user.id`。普通操作记录当前登录用户；系统自动触发的状态变化（例如双方评价完成，系统把订单从 `DONE` 改为 `REVIEWED`）可以为 `NULL`。外键 `ON DELETE SET NULL`，即使未来删除操作人，轨迹记录仍保留。
+- **`description VARCHAR(255)`**：给人看的轨迹描述，例如“发布订单”“跑腿员接单”“确认取件”“确认完成”“取消订单”，前端可直接按时间线展示。
+- **`create_time`**：轨迹产生时间，默认当前时间；按时间升序即为订单进度。
+- **索引**：`idx_order_track_order_time (order_id, create_time)` 直接服务“查询某订单轨迹并按时间排序”，同时覆盖 `order_id` 外键；`idx_order_track_operator_id` 覆盖操作人外键。
+- **事务一致性**：实现业务代码时，“修改订单状态 + 插入轨迹”必须在同一个 `@Transactional` 事务内，避免状态变了却没有轨迹或反之。
+
+#### 5. `review` 评价表
+
+- **单向记录、双向评价**：一行表示“某评价人对某订单的对方的一条评价”。发布者评跑腿员、跑腿员评发布者各存一行，通过 `role_type` 区分方向：
+  - `USER_TO_RUNNER`：发布者评跑腿员；
+  - `RUNNER_TO_USER`：跑腿员评发布者。
+  这样不需要拆成两张评价表，查询“某用户收到的评价”也只需要按 `reviewee_id` 查询。
+- **`order_id`、`reviewer_id`、`reviewee_id`**：三个外键分别关联订单、评价人、被评价人。`reviewer_id`、`reviewee_id` 使用 `ON DELETE RESTRICT`，用户不物理删除；`order_id` 使用 `ON DELETE CASCADE`。
+- **唯一索引 `uk_review_order_reviewer (order_id, reviewer_id)`**：同一评价人对同一订单只能评价一次。结合业务层“只有订单参与者才能评价”，一个订单最多两条评价（发布者一条、跑腿员一条），即使前端重复提交也不会产生重复评价。
+- **`score TINYINT`**：1–5 星评分，`CHECK (score BETWEEN 1 AND 5)` 在数据库层限制范围；用 `TINYINT` 节省空间。
+- **`content VARCHAR(500)`**：评价内容，选填，最多 500 字。
+- **`role_type VARCHAR(20)`**：评价方向，CHECK 约束限制为两个枚举值；具体方向由业务层根据当前用户在订单中的身份推导，客户端不需要传。
+- **`chk_review_not_self`**：`reviewer_id <> reviewee_id`，防止自己评价自己。
+- **索引**：`idx_review_reviewee_id` 支持“查看某用户收到的评价”；`idx_review_reviewer_id` 支持评价人外键和“我发出的评价”；`(order_id, reviewer_id)` 唯一索引的最左列 `order_id` 也覆盖了订单外键查询。
+- **`create_time`**：评价时间，默认当前时间。
+
+### 预置数据
+
+- **用户**：`admin` / `admin123`（ADMIN，未认证）、`student` / `student123`（USER，未认证）、`runner01` / `runner123`（RUNNER，`cert_status=2` 已通过认证）。`password` 列均为 Spring Security BCrypt（cost=10，`$2a$` 前缀，长度 60）密文；SQL 注释里写明了对应的明文密码。
+- **任务类型**：
+
+| id | name | icon | sort_order |
+| --- | --- | --- | --- |
+| 1 | 取快递 | express | 1 |
+| 2 | 代买 | shopping | 2 |
+| 3 | 代送文件 | document | 3 |
+| 4 | 打印 | print | 4 |
+| 5 | 排队 | queue | 5 |
+| 6 | 其他 | other | 6 |
+
+### 脚本特点与扩展建议
+
+- **可重复执行**：脚本开头按 `review → order_track → order_task → task_type → sys_user` 的外键逆序删表，再按 `sys_user → task_type → order_task → order_track → review` 的顺序建表，避免外键依赖报错。也正因为会重建表，脚本只用于初始化/演示。
+- **数据完整性**：主键、唯一键、外键、CHECK 约束四层约束；金额用 DECIMAL；时间字段自动维护。
+- **用户与订单不做物理删除**：用户用 `status=0` 禁用，订单用 `CANCELLED` 表达取消，保证订单轨迹、评价等历史数据完整。
+- **后续可扩展**：可增加“信用分变更流水”表、订单举报/申诉表、文件上传表等；订单列表查询量增大后可补充组合索引 `(status, create_time)`；当前脚本没有使用存储过程或触发器，状态机与轨迹写入放在业务事务中，便于调试和答辩演示。
+- **答辩时可选的重点**：为什么角色和状态用 `VARCHAR + CHECK` 而不是 ENUM；为什么认证状态要单独存；为什么用 `DECIMAL` 而不是浮点数；`version` 乐观锁如何防止重复接单；轨迹表为什么要记录前后状态和操作人；评价表唯一索引为什么是 `(order_id, reviewer_id)`。
 
 ## 统一响应格式
 
@@ -285,10 +428,12 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
     "tokenType": "Bearer",
     "expiresIn": 86400,
     "user": {
-      "id": 1001,
-      "username": "20260001",
-      "nickname": "小明",
-      "role": "USER"
+      "id": 2,
+      "username": "student",
+      "nickname": "示例学生",
+      "role": "USER",
+      "certStatus": 0,
+      "creditScore": 100
     }
   }
 }
@@ -325,131 +470,172 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 
 ## 系统接口设计清单
 
-> 本节是系统接口设计约定与清单，是后续业务开发的实现依据。当前阶段尚未实现对应的 Controller / Service / Mapper；实现时如需调整字段或规则，会同步更新本节。
+> 本节是系统接口设计约定与清单，是后续业务开发的实现依据。当前阶段尚未实现对应的 Controller / Service / Mapper；实现时如需调整字段或规则，会同步更新本节。接口路径、角色、订单状态和字段命名均与 `sql/init.sql` 保持一致。
 
 ### 通用约定
 
 - **Base URL**：`http://localhost:8080/api`
 - **数据格式**：请求体和响应体均为 `application/json; charset=UTF-8`。
-- **鉴权方式**：需要登录的接口在请求头携带 `Authorization: Bearer <token>`；`/api/auth/register`、`/api/auth/login` 为公开接口。
-- **角色**：`USER` 为普通用户（既可以发布订单，也可以接单），`ADMIN` 为管理员。注册接口只创建 `USER`。
-- **时间与金额**：时间格式统一为 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai）；赏金单位为元，保留两位小数。
-- **权限列说明**：“登录”表示任意已登录用户；“发布者 / 接单者”表示还要满足订单归属校验；“管理员”表示需要 `ADMIN` 角色。
+- **鉴权方式**：需要登录的接口在请求头携带 `Authorization: Bearer <token>`；公开接口为注册、登录、查询任务类型。
+- **角色**：
+  - `USER` 普通用户：可发布订单、确认完成、评价跑腿员，也可申请成为跑腿员；
+  - `RUNNER` 跑腿员：已通过认证的跑腿员，除可发布订单外，还可以浏览待接单订单、接单、确认取件、评价发布者；
+  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消未完成订单、查看统计数据，不参与发布、接单和评价。
+- **认证状态**：`cert_status` 为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。只有 `role=RUNNER` 且 `cert_status=2` 且 `status=1` 的用户才能接单。
+- **订单可见性**：`PENDING` 订单对发布者、已认证跑腿员和管理员可见；进入 `ACCEPTED` 及之后的状态，仅发布者、当前接单跑腿员和管理员可见。已登录用户可以查看用户收到的评价。
+- **时间与金额**：时间格式统一为 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai）；赏金单位为元，最多两位小数。
+- **权限列说明**：“登录”表示任意已登录用户；括号内为额外校验（角色、认证状态、订单归属等）；“管理员”表示需要 `ADMIN` 角色。
 
-### 枚举定义
+### 枚举与数据字典
 
-| 枚举 | 取值 | 说明 |
+| 名称 | 取值 | 说明 |
 | --- | --- | --- |
-| 用户角色 | `USER`、`ADMIN` | 普通用户、管理员 |
-| 用户状态 | `NORMAL`、`DISABLED` | 正常、已禁用 |
-| 订单分类 | `EXPRESS`、`PURCHASE`、`DELIVERY`、`OTHER` | 代取快递、代买物品、代送物品、其他 |
-| 订单状态 | `PENDING`、`ACCEPTED`、`DELIVERING`、`DELIVERED`、`COMPLETED`、`CANCELLED` | 待接单、已接单（待取件）、配送中（已取件）、已送达（待确认）、已完成、已取消 |
+| 用户角色 | `USER`、`RUNNER`、`ADMIN` | 普通用户、跑腿员、管理员 |
+| 跑腿员认证状态 | `0`、`1`、`2`、`3` | 未认证、待审核、已通过、已驳回 |
+| 账号状态 | `1`、`0` | 正常、禁用 |
+| 任务类型 | `1`–`6` | 取快递、代买、代送文件、打印、排队、其他 |
+| 订单状态 | `PENDING`、`ACCEPTED`、`DELIVERING`、`DONE`、`REVIEWED`、`CANCELLED` | 待接单、已接单、配送中、已完成待评价、已评价、已取消 |
+| 评价方向 | `USER_TO_RUNNER`、`RUNNER_TO_USER` | 发布者评跑腿员、跑腿员评发布者 |
 
 ### 订单状态流转与业务规则
 
 状态流转：
 
-- 接单：`PENDING → ACCEPTED`，`POST /api/errands/{id}/accept`
-- 取件：`ACCEPTED → DELIVERING`，`POST /api/errands/{id}/pickup`
-- 送达：`DELIVERING → DELIVERED`，`POST /api/errands/{id}/deliver`
-- 确认完成：`DELIVERED → COMPLETED`，`POST /api/errands/{id}/confirm`
-- 发布者取消：`PENDING → CANCELLED`，`DELETE /api/errands/{id}`
-- 管理员取消：`PENDING / ACCEPTED / DELIVERING / DELIVERED → CANCELLED`，`POST /api/admin/errands/{id}/cancel`
+- 发布订单：无 → `PENDING`，同时写入一条 `order_track`（`from_status=NULL`，`to_status=PENDING`）
+- 接单：`PENDING → ACCEPTED`，`POST /api/orders/{id}/accept`
+- 取件：`ACCEPTED → DELIVERING`，`POST /api/orders/{id}/pickup`
+- 确认完成：`DELIVERING → DONE`，`POST /api/orders/{id}/confirm`
+- 评价完成：当发布者和跑腿员都提交评价后，`DONE → REVIEWED`（由系统自动完成，同时写入轨迹）
+- 发布者取消：`PENDING → CANCELLED`，`DELETE /api/orders/{id}`
+- 管理员取消：`PENDING / ACCEPTED / DELIVERING → CANCELLED`，`POST /api/admin/orders/{id}/cancel`
 
 业务规则：
 
-1. 用户既可以发布订单，也可以接单，但不能接自己发布的订单；订单被接单后，其他用户不能再次接单。
-2. 只有当前接单者可以执行“取件”和“送达”，只有发布者可以执行“确认完成”。
-3. 发布者只能在 `PENDING` 状态修改或删除订单；删除采用逻辑取消（状态变为 `CANCELLED`），保留历史记录。
-4. 订单完成后（`COMPLETED`），发布者和接单者可以互相评价，每方对同一订单只能评价一次。
-5. 管理员可以查看全部用户和订单、启用/禁用用户、取消未完成订单；被禁用的用户不能登录或发起新操作，历史订单与评价保留。
-6. 状态变更接口在实现时应使用事务与条件更新，防止并发重复接单；状态不满足时返回 `409`。
+1. `USER` 和 `RUNNER` 都可以发布订单；只有已认证的跑腿员（`role=RUNNER`、`cert_status=2`、`status=1`）可以接单，且不能接自己发布的订单。
+2. 接单使用乐观锁：服务端按 `version` 条件更新，`WHERE id=? AND status='PENDING' AND version=?`，同时写入 `runner_id`、把 `version+1`；只有一个并发请求能成功，其余返回 `409`。
+3. 只有当前接单跑腿员可以执行“确认取件”，只有发布者可以执行“确认完成”。
+4. 发布者只能在 `PENDING` 状态修改或取消订单；取消是逻辑取消（状态变为 `CANCELLED`），不物理删除订单，历史轨迹保留。
+5. 订单为 `DONE` 时，发布者和接单跑腿员可以互相评价，每方对同一订单只能评价一次；双方均完成评价后订单变为 `REVIEWED`；只有一方评价时订单保持 `DONE`，另一方仍可继续评价。
+6. 状态变更、写入 `order_track`、写入评价/更新为 `REVIEWED` 等涉及多表一致性的操作必须在同一事务中完成；不满足状态或权限时返回 `403` 或 `409`。
+7. 管理员可以启用/禁用用户、审核跑腿员认证、查看全部订单、取消未完成订单；管理员不能禁用自己的账号；被禁用的用户不能登录和发起新操作，历史数据保留。
+8. 待审核（`cert_status=1`）的用户不能再提交认证申请；被驳回（`cert_status=3`）的普通用户可以重新申请；审核通过后角色变为 `RUNNER`，`cert_status=2`。
 
 ### 1. 认证与用户
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| POST | `/api/auth/register` | 公开 | 注册普通用户 | Body：`username`、`password`、`nickname`、`phone` | 用户摘要：`id`、`username`、`nickname`、`role` |
-| POST | `/api/auth/login` | 公开 | 登录并签发 JWT | Body：`username`、`password` | `token`、`tokenType`（固定 `Bearer`）、`expiresIn`（秒）、`user` |
-| GET | `/api/users/me` | 登录 | 查询当前用户资料 | 无 | 当前用户资料（不返回密码） |
-| PUT | `/api/users/me` | 登录 | 修改个人资料 | Body：`nickname`、`phone` | 更新后的用户资料 |
+| POST | `/api/auth/register` | 公开 | 注册普通用户；`role` 固定为 `USER`，`cert_status=0` | Body：`username`、`password`、`nickname`、`phone` | 用户摘要：`id`、`username`、`nickname`、`role`、`certStatus` |
+| POST | `/api/auth/login` | 公开 | 登录并签发 JWT；被禁用的账号拒绝登录 | Body：`username`、`password` | `token`、`tokenType`（固定 `Bearer`）、`expiresIn`（秒）、`user` |
+| GET | `/api/users/me` | 登录 | 查询当前用户资料 | 无 | `id`、`username`、`nickname`、`phone`、`avatar`、`role`、`certStatus`、`creditScore`、`status`、`createTime` |
+| PUT | `/api/users/me` | 登录 | 修改个人资料 | Body：`nickname`、`phone`、`avatar` | 更新后的用户资料 |
 | PUT | `/api/users/me/password` | 登录 | 修改登录密码 | Body：`oldPassword`、`newPassword` | `null` |
 
-说明：JWT 为无状态令牌，退出登录由前端清除本地令牌；当前设计不提供服务端登出接口。密码仅保存 BCrypt 哈希。
+说明：JWT 为无状态令牌，退出登录由前端清除本地令牌；当前设计不提供服务端登出接口。密码只保存 BCrypt 密文，任何接口都不返回密码字段。
 
-### 2. 跑腿订单
+### 2. 跑腿员认证
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/errands` | 登录 | 接单大厅分页列表，仅返回 `PENDING` 订单 | Query：`page`、`size`、`category`、`keyword` | 分页订单摘要 |
-| POST | `/api/errands` | 登录 | 发布跑腿需求 | Body：订单字段（见下表） | 新订单 `id` |
-| GET | `/api/errands/{id}` | 登录 | 查看订单详情 | Path：`id` | 订单详情 |
-| PUT | `/api/errands/{id}` | 登录（发布者，`PENDING`） | 修改订单 | Path：`id`；Body：订单字段（见下表） | 更新后的订单详情 |
-| DELETE | `/api/errands/{id}` | 登录（发布者，`PENDING`） | 取消订单，状态置为 `CANCELLED`（保留历史记录） | Path：`id` | `null` |
-| POST | `/api/errands/{id}/accept` | 登录（非发布者，`PENDING`） | 接单 | Path：`id` | 更新后的订单摘要 |
-| POST | `/api/errands/{id}/pickup` | 登录（接单者，`ACCEPTED`） | 确认取件，进入配送 | Path：`id` | 更新后的订单摘要 |
-| POST | `/api/errands/{id}/deliver` | 登录（接单者，`DELIVERING`） | 确认送达，等待发布者确认 | Path：`id` | 更新后的订单摘要 |
-| POST | `/api/errands/{id}/confirm` | 登录（发布者，`DELIVERED`） | 确认订单完成 | Path：`id` | 更新后的订单摘要 |
-| GET | `/api/errands/mine/published` | 登录 | 我发布的订单分页列表 | Query：`page`、`size`、`status` | 分页订单摘要 |
-| GET | `/api/errands/mine/accepted` | 登录 | 我接单的订单分页列表 | Query：`page`、`size`、`status` | 分页订单摘要 |
+| POST | `/api/runner/apply` | 登录（`USER`，`cert_status` 为 0 或 3） | 提交跑腿员认证申请，`cert_status` 变为 1（待审核） | 无 | `null` |
 
-发布/修改订单的请求体字段：
+说明：管理员通过 `/api/admin/users?certStatus=1` 查询待审核用户，通过 `PATCH /api/admin/users/{id}/cert-status` 审核。审核通过时 `role` 改为 `RUNNER`、`cert_status=2`；驳回时 `cert_status=3`、角色仍为 `USER`。
+
+### 3. 任务类型
+
+| 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/task-types` | 公开 | 查询任务类型列表，按 `sort_order` 升序 | 无 | 数组：`id`、`name`、`icon`、`sortOrder` |
+
+### 4. 跑腿订单
+
+| 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/orders` | 登录（已认证跑腿员） | 接单大厅分页列表，仅返回 `PENDING` 订单，按 `create_time` 倒序 | Query：`page`、`size`、`taskTypeId`、`keyword` | 分页订单摘要 |
+| POST | `/api/orders` | 登录（`USER` / `RUNNER`） | 发布跑腿订单，生成 `order_no` 并写入初始轨迹 | Body：订单字段（见下表） | 新订单 `id`、`orderNo` |
+| GET | `/api/orders/{id}` | 登录（按订单可见性校验） | 查看订单详情 | Path：`id` | 订单详情 |
+| PUT | `/api/orders/{id}` | 登录（发布者，`PENDING`） | 修改订单内容 | Path：`id`；Body：订单字段（见下表） | 更新后的订单详情 |
+| DELETE | `/api/orders/{id}` | 登录（发布者，`PENDING`） | 取消订单：`PENDING → CANCELLED`，写入轨迹，保留历史记录 | Path：`id` | `null` |
+| POST | `/api/orders/{id}/accept` | 登录（已认证跑腿员，非发布者，`PENDING`） | 接单：`PENDING → ACCEPTED`，乐观锁更新 `runner_id`、`version`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
+| POST | `/api/orders/{id}/pickup` | 登录（当前接单跑腿员，`ACCEPTED`） | 确认取件：`ACCEPTED → DELIVERING`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
+| POST | `/api/orders/{id}/confirm` | 登录（发布者，`DELIVERING`） | 确认完成：`DELIVERING → DONE`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
+| GET | `/api/orders/mine/published` | 登录（`USER` / `RUNNER`） | 我发布的订单分页列表 | Query：`page`、`size`、`status` | 分页订单摘要 |
+| GET | `/api/orders/mine/accepted` | 登录（已认证跑腿员） | 我接单的订单分页列表 | Query：`page`、`size`、`status` | 分页订单摘要 |
+| GET | `/api/orders/{id}/tracks` | 登录（按订单可见性校验） | 查询订单轨迹时间线，按 `create_time` 升序 | Path：`id` | 数组：轨迹记录 |
+
+发布/修改订单的请求体字段（对应 `order_task` 表字段）：
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `title` | string | 是 | 需求标题 |
-| `description` | string | 是 | 需求说明，例如取件码、物品信息、注意事项 |
-| `category` | string | 是 | 订单分类，取 `EXPRESS / PURCHASE / DELIVERY / OTHER` |
-| `pickupAddress` | string | 是 | 取件地点或购买地点 |
-| `deliveryAddress` | string | 是 | 送达地点（宿舍楼、教室等） |
-| `reward` | number | 是 | 赏金，必须大于 0，单位元，最多两位小数 |
-| `deadline` | string | 是 | 期望完成时间，格式 `yyyy-MM-dd HH:mm:ss`，必须晚于当前时间 |
-| `contactPhone` | string | 是 | 联系用的手机号 |
+| `taskTypeId` | number | 是 | 任务类型 ID，必须存在于 `task_type` 表 |
+| `reward` | number | 是 | 赏金，必须大于 0，最多两位小数，单位元 |
+| `pickupAddr` | string | 是 | 取件/购买/办理地点，最多 255 字符 |
+| `deliveryAddr` | string | 是 | 送达地点，最多 255 字符 |
+| `expectTime` | string | 是 | 期望完成时间，格式 `yyyy-MM-dd HH:mm:ss`，必须晚于当前时间 |
+| `remark` | string | 否 | 备注信息，最多 500 字符 |
+| `contact` | string | 是 | 联系方式，最多 50 字符 |
 
 返回数据说明：
 
-- **订单摘要**：`id`、`title`、`category`、`reward`、`status`、`deadline`、`publisherId`、`runnerId`、`createdAt`。
-- **订单详情**：订单摘要的全部字段，再加上 `description`、`pickupAddress`、`deliveryAddress`、`contactPhone` 以及发布者/接单者的昵称等展示信息；不返回用户密码等敏感字段。
-- **关键词搜索**：`keyword` 可按标题或描述模糊匹配。
+- **订单摘要**：`id`、`orderNo`、`taskTypeId`、`taskTypeName`、`publisherId`、`publisherNickname`、`runnerId`、`runnerNickname`、`reward`、`pickupAddr`、`deliveryAddr`、`expectTime`、`status`、`version`、`createTime`、`updateTime`。
+- **订单详情**：订单摘要的全部字段，再加上 `remark`、`contact`；不返回用户密码等敏感字段。
+- **轨迹记录**：`id`、`fromStatus`、`toStatus`、`operatorId`、`operatorName`、`description`、`createTime`。
+- **关键词搜索**：`keyword` 对 `pickup_addr`、`delivery_addr`、`remark` 做模糊匹配。
+- 接单的乐观锁由服务端使用数据库中的 `version` 完成，客户端调用接单接口时不需要传 `version`；订单摘要和详情会返回 `version`，便于前端展示与后续扩展。
 
-### 3. 评价
-
-| 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
-| --- | --- | --- | --- | --- | --- |
-| POST | `/api/errands/{id}/reviews` | 登录（订单参与者，`COMPLETED`） | 评价订单对方，每方每单一次 | Path：`id`；Body：`score`、`content` | 评价记录：`id`、`score`、`content`、`reviewerId`、`revieweeId`、`createdAt` |
-| GET | `/api/users/{id}/reviews` | 登录 | 查看某位用户收到的评价 | Path：`id`；Query：`page`、`size` | 分页评价列表 |
-
-说明：被评价人由当前用户在订单中的身份自动确定（发布者评接单者、接单者评发布者），不需要客户端传入 `revieweeId`；`score` 为 1–5 的整数，`content` 选填、最多 500 字。
-
-### 4. 管理员
+### 5. 评价
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/admin/users` | 管理员 | 用户分页列表 | Query：`page`、`size`、`keyword`、`status` | 分页用户列表（不返回密码） |
-| PATCH | `/api/admin/users/{id}/status` | 管理员 | 启用或禁用用户 | Path：`id`；Body：`status`（`NORMAL` / `DISABLED`） | 更新后的用户状态 |
-| GET | `/api/admin/errands` | 管理员 | 全部订单分页列表 | Query：`page`、`size`、`status`、`keyword` | 分页订单摘要 |
-| POST | `/api/admin/errands/{id}/cancel` | 管理员 | 取消未完成订单（已完成、已取消订单不可再取消） | Path：`id` | 更新后的订单摘要 |
+| POST | `/api/orders/{id}/reviews` | 登录（订单参与者，订单为 `DONE`，本人尚未评价） | 评价订单对方，每方每单一次；双方均评价后订单变为 `REVIEWED` | Path：`id`；Body：`score`、`content` | 评价记录：`id`、`orderId`、`reviewerId`、`revieweeId`、`score`、`content`、`roleType`、`createTime` |
+| GET | `/api/orders/{id}/reviews` | 登录 | 查询某订单的全部评价（0–2 条） | Path：`id` | 评价记录数组（含评价人、被评价人昵称） |
+| GET | `/api/users/{id}/reviews` | 登录 | 查询某位用户收到的评价 | Path：`id`；Query：`page`、`size` | 分页评价列表（含评价人昵称、评分、内容、方向、时间） |
 
-### 5. 数据统计（ECharts 图表数据）
+说明：
+
+- 被评价人由当前用户在订单中的身份自动确定（发布者评接单跑腿员、跑腿员评发布者），客户端不需要传 `revieweeId`；`role_type` 也由服务端推导。
+- `score` 为 1–5 的整数，必填；`content` 选填，最多 500 字。
+- 订单为 `DONE` 时，发布者和跑腿员分别可以提交一次评价；当同一订单下的两条评价（两个不同评价人）都存在时，服务端在同一事务中把订单状态改为 `REVIEWED`，并写入一条 `DONE → REVIEWED` 的系统轨迹。
+- 评价提交后不支持修改或删除；同一评价人对同一订单重复提交由唯一索引 `uk_review_order_reviewer` 和业务校验共同拦截，返回 `409`。
+
+### 6. 管理员
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/statistics/overview` | 管理员 | 平台概览指标 | 无 | `userCount`、`orderCount`、`statusCounts`、`completionRate` |
-| GET | `/api/statistics/errands/trend` | 管理员 | 最近 N 天订单趋势，用于折线图 | Query：`days`（默认 7，范围 1–30） | 数组：`{ date, publishedCount, completedCount }` |
-| GET | `/api/statistics/categories` | 管理员 | 各分类订单数量，用于饼图 | 无 | 数组：`{ category, count }` |
+| GET | `/api/admin/users` | 管理员 | 用户分页列表 | Query：`page`、`size`、`keyword`、`role`、`status`、`certStatus` | 分页用户摘要（不含密码） |
+| PATCH | `/api/admin/users/{id}/status` | 管理员 | 启用或禁用用户，不能禁用自己 | Path：`id`；Body：`status`（`1` 正常 / `0` 禁用） | 更新后的用户状态 |
+| PATCH | `/api/admin/users/{id}/cert-status` | 管理员 | 审核跑腿员认证（仅 `cert_status=1` 的用户可审核） | Path：`id`；Body：`certStatus`（`2` 通过 / `3` 驳回） | 更新后的用户摘要 |
+| GET | `/api/admin/orders` | 管理员 | 全部订单分页列表 | Query：`page`、`size`、`status`、`taskTypeId`、`keyword` | 分页订单摘要 |
+| POST | `/api/admin/orders/{id}/cancel` | 管理员 | 取消未完成订单（`PENDING` / `ACCEPTED` / `DELIVERING` → `CANCELLED`） | Path：`id` | 更新后的订单摘要 |
 
-字段说明：`statusCounts` 为按订单状态计数的对象（键为订单状态枚举值）；`completionRate` 为完成订单数占全部订单数的比例；趋势数据的 `date` 格式为 `yyyy-MM-dd`。
+说明：审核通过时把 `role` 设为 `RUNNER`、`cert_status` 设为 `2`；驳回时 `cert_status` 设为 `3`，角色保持 `USER`。管理员取消订单、审核认证时同样需要保持数据一致性（必要时写入轨迹/更新状态）。
+
+### 7. 数据统计（ECharts 图表数据）
+
+| 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/api/statistics/overview` | 管理员 | 平台概览指标 | 无 | `userCount`、`runnerCount`、`orderCount`、`statusCounts`、`completionRate` |
+| GET | `/api/statistics/orders/trend` | 管理员 | 最近 N 天订单趋势，用于折线图 | Query：`days`（默认 7，范围 1–30） | 数组：`{ date, publishedCount, completedCount }` |
+| GET | `/api/statistics/task-types` | 管理员 | 各任务类型的订单数量，用于饼图 | 无 | 数组：`{ taskTypeId, taskTypeName, count }` |
+
+字段说明：
+
+- `statusCounts`：按订单状态计数的对象，键为 6 个订单状态值；没有订单的状态也要返回数量 0。
+- `runnerCount`：已认证且未禁用的跑腿员数量（`role=RUNNER`、`cert_status=2`、`status=1`）。
+- `completionRate`：完成订单数占全部订单数的比例，`(DONE + REVIEWED) / orderCount`，订单数为 0 时返回 0。
+- 趋势数据的 `date` 格式为 `yyyy-MM-dd`；`publishedCount` 为当日新发布订单数，`completedCount` 为当日完成订单数。
 
 ### 接口清单汇总
 
 | 模块 | 接口数量 | 公开接口 | 登录接口 | 管理员接口 |
 | --- | --- | --- | --- | --- |
 | 认证与用户 | 5 | 2 | 3 | 0 |
+| 跑腿员认证 | 1 | 0 | 1 | 0 |
+| 任务类型 | 1 | 1 | 0 | 0 |
 | 跑腿订单 | 11 | 0 | 11 | 0 |
-| 评价 | 2 | 0 | 2 | 0 |
-| 管理员 | 4 | 0 | 0 | 4 |
+| 评价 | 3 | 0 | 3 | 0 |
+| 管理员 | 5 | 0 | 0 | 5 |
 | 数据统计 | 3 | 0 | 0 | 3 |
-| **合计** | **25** | **2** | **16** | **7** |
+| **合计** | **29** | **3** | **18** | **8** |
 
 ## 当前骨架范围与后续计划
 
@@ -457,17 +643,17 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 
 - 后端 Maven 工程、依赖配置、启动类、`application.yml` 骨架和 `Result` / `ResultCode` 统一响应结构；
 - `ResultTest` 单元测试（5 个用例，覆盖工厂方法与 JSON 序列化后 `data` 字段存在性）；
+- 数据库初始化脚本 `sql/init.sql`：`sys_user`、`task_type`、`order_task`、`order_track`、`review` 5 张表，包含主键、唯一键、外键、CHECK 约束、订单 `status` 与 `create_time` 索引，以及 3 个演示账号和 6 条任务类型数据；
 - 前端 Vite + Vue 3 工程、Element Plus / Pinia / Vue Router / Axios / ECharts 依赖、Pinia/Router/Element Plus 入口接入、Axios 实例与 `/api` 代理；
-- 数据库初始化脚本 `sql/01_init.sql`（仅创建数据库）；
-- 本 README 中的系统接口设计清单。
+- 本 README 中的数据库设计说明、统一响应规范和系统接口设计清单。
 
 尚未包含（后续迭代）：
 
-- 数据库业务表（用户、跑腿订单、评价等）与实体类；
-- 登录注册、JWT 生成与校验、BCrypt 密码加密、权限拦截；
-- 业务 Controller / Service / Mapper 代码；
+- 与 5 张表对应的实体类、DTO、VO、Mapper 接口与 XML 映射；
+- 登录注册、JWT 生成与校验、BCrypt 密码校验、角色与认证状态权限拦截；
+- 业务 Controller / Service 代码（认证与用户、跑腿员认证、任务类型、订单及状态流转、评价、管理员、统计）；
 - 全局异常处理、参数校验、分页封装；
 - 前端业务页面、Pinia 业务 store、API 模块、ECharts 图表页面；
 - 生产部署配置与更完整的测试。
 
-建议后续按“数据库表设计 → 实体与 Mapper → 通用异常处理与 JWT → 认证与用户 → 订单与状态流转 → 评价、管理员与统计 → 前端页面联调”的顺序推进。
+建议后续按“实体与 Mapper → 通用异常处理与 JWT → 认证、跑腿员认证、任务类型 → 订单与乐观锁状态流转 → 评价 → 管理员与统计 → 前端页面联调”的顺序推进。
