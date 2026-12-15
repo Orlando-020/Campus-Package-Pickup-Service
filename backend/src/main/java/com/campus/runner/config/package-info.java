@@ -1,4 +1,4 @@
 /**
- * 配置类：Web MVC、跨域、JWT 配置属性等（后续补充）。
+ * 配置类：跨域配置 {@link com.campus.runner.config.CorsConfig} 等；JWT 配置属性、拦截器等后续补充。
  */
 package com.campus.runner.config;

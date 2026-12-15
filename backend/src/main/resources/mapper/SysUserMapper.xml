@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.runner.mapper.SysUserMapper">
+
+    <!-- sys_user 基础 CRUD；insert 与 updateById 只写入非空字段，create_time/update_time 由数据库自动维护 -->
+    <sql id="BaseColumnList">
+        id, username, password, nickname, phone, avatar, role, cert_status, credit_score, status, create_time, update_time
+    </sql>
+
+    <insert id="insert" parameterType="SysUser" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="username != null">username,</if>
+            <if test="password != null">password,</if>
+            <if test="nickname != null">nickname,</if>
+            <if test="phone != null">phone,</if>
+            <if test="avatar != null">avatar,</if>
+            <if test="role != null">role,</if>
+            <if test="certStatus != null">cert_status,</if>
+            <if test="creditScore != null">credit_score,</if>
+            <if test="status != null">status,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="username != null">#{username},</if>
+            <if test="password != null">#{password},</if>
+            <if test="nickname != null">#{nickname},</if>
+            <if test="phone != null">#{phone},</if>
+            <if test="avatar != null">#{avatar},</if>
+            <if test="role != null">#{role},</if>
+            <if test="certStatus != null">#{certStatus},</if>
+            <if test="creditScore != null">#{creditScore},</if>
+            <if test="status != null">#{status},</if>
+        </trim>
+    </insert>
+
+    <select id="selectById" resultType="SysUser">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM sys_user
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateById" parameterType="SysUser">
+        UPDATE sys_user
+        <set>
+            <if test="username != null">username = #{username},</if>
+            <if test="password != null">password = #{password},</if>
+            <if test="nickname != null">nickname = #{nickname},</if>
+            <if test="phone != null">phone = #{phone},</if>
+            <if test="avatar != null">avatar = #{avatar},</if>
+            <if test="role != null">role = #{role},</if>
+            <if test="certStatus != null">cert_status = #{certStatus},</if>
+            <if test="creditScore != null">credit_score = #{creditScore},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = CURRENT_TIMESTAMP
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectList" resultType="SysUser">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM sys_user
+        ORDER BY id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM sys_user
+    </select>
+</mapper>

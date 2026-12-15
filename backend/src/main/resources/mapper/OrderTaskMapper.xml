@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.runner.mapper.OrderTaskMapper">
+
+    <!-- order_task 基础 CRUD；status 为 OrderStatus 枚举，MyBatis 默认按枚举名称存取 VARCHAR -->
+    <sql id="BaseColumnList">
+        id, order_no, task_type_id, publisher_id, runner_id, reward, pickup_addr, delivery_addr,
+        expect_time, remark, contact, status, version, create_time, update_time
+    </sql>
+
+    <insert id="insert" parameterType="OrderTask" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO order_task
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="orderNo != null">order_no,</if>
+            <if test="taskTypeId != null">task_type_id,</if>
+            <if test="publisherId != null">publisher_id,</if>
+            <if test="runnerId != null">runner_id,</if>
+            <if test="reward != null">reward,</if>
+            <if test="pickupAddr != null">pickup_addr,</if>
+            <if test="deliveryAddr != null">delivery_addr,</if>
+            <if test="expectTime != null">expect_time,</if>
+            <if test="remark != null">remark,</if>
+            <if test="contact != null">contact,</if>
+            <if test="status != null">status,</if>
+            <if test="version != null">version,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="orderNo != null">#{orderNo},</if>
+            <if test="taskTypeId != null">#{taskTypeId},</if>
+            <if test="publisherId != null">#{publisherId},</if>
+            <if test="runnerId != null">#{runnerId},</if>
+            <if test="reward != null">#{reward},</if>
+            <if test="pickupAddr != null">#{pickupAddr},</if>
+            <if test="deliveryAddr != null">#{deliveryAddr},</if>
+            <if test="expectTime != null">#{expectTime},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="contact != null">#{contact},</if>
+            <if test="status != null">#{status},</if>
+            <if test="version != null">#{version},</if>
+        </trim>
+    </insert>
+
+    <select id="selectById" resultType="OrderTask">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_task
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateById" parameterType="OrderTask">
+        UPDATE order_task
+        <set>
+            <if test="orderNo != null">order_no = #{orderNo},</if>
+            <if test="taskTypeId != null">task_type_id = #{taskTypeId},</if>
+            <if test="publisherId != null">publisher_id = #{publisherId},</if>
+            <if test="runnerId != null">runner_id = #{runnerId},</if>
+            <if test="reward != null">reward = #{reward},</if>
+            <if test="pickupAddr != null">pickup_addr = #{pickupAddr},</if>
+            <if test="deliveryAddr != null">delivery_addr = #{deliveryAddr},</if>
+            <if test="expectTime != null">expect_time = #{expectTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="contact != null">contact = #{contact},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="version != null">version = #{version},</if>
+            update_time = CURRENT_TIMESTAMP
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectList" resultType="OrderTask">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_task
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM order_task
+    </select>
+
+    <!-- 抢单乐观锁：只有订单仍为 PENDING 且版本号一致时才更新成功；返回 0 表示抢单失败 -->
+    <update id="updateForGrab">
+        UPDATE order_task
+        SET runner_id = #{runnerId},
+            status = 'ACCEPTED',
+            version = version + 1
+        WHERE id = #{id}
+          AND status = 'PENDING'
+          AND version = #{version}
+    </update>
+</mapper>

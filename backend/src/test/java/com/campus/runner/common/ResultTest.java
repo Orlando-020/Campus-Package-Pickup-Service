@@ -13,10 +13,10 @@ class ResultTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
-    void successShouldCarryCodeMessageAndData() {
+    void okShouldCarryCodeMessageAndData() {
         List<String> data = List.of("a", "b");
 
-        Result<List<String>> result = Result.success(data);
+        Result<List<String>> result = Result.ok(data);
 
         assertThat(result.getCode()).isEqualTo(200);
         assertThat(result.getMessage()).isEqualTo("操作成功");
@@ -24,17 +24,39 @@ class ResultTest {
     }
 
     @Test
-    void successShouldAllowCustomMessage() {
-        Result<Void> result = Result.success("发布成功", null);
+    void okShouldAllowNoDataAndCustomMessage() {
+        Result<Void> empty = Result.ok();
+        Result<Void> custom = Result.ok("发布成功", null);
 
-        assertThat(result.getCode()).isEqualTo(200);
-        assertThat(result.getMessage()).isEqualTo("发布成功");
+        assertThat(empty.getCode()).isEqualTo(200);
+        assertThat(empty.getMessage()).isEqualTo("操作成功");
+        assertThat(empty.getData()).isNull();
+        assertThat(custom.getCode()).isEqualTo(200);
+        assertThat(custom.getMessage()).isEqualTo("发布成功");
+        assertThat(custom.getData()).isNull();
+    }
+
+    @Test
+    void failShouldUseDefaultInternalError() {
+        Result<Void> result = Result.fail();
+
+        assertThat(result.getCode()).isEqualTo(500);
+        assertThat(result.getMessage()).isEqualTo("服务器内部错误");
         assertThat(result.getData()).isNull();
     }
 
     @Test
-    void errorShouldUseResultCode() {
-        Result<Void> result = Result.error(ResultCode.NOT_FOUND);
+    void failShouldAllowCustomMessageWithDefaultCode() {
+        Result<Void> result = Result.fail("操作失败，请稍后重试");
+
+        assertThat(result.getCode()).isEqualTo(500);
+        assertThat(result.getMessage()).isEqualTo("操作失败，请稍后重试");
+        assertThat(result.getData()).isNull();
+    }
+
+    @Test
+    void failShouldUseResultCode() {
+        Result<Void> result = Result.fail(ResultCode.NOT_FOUND);
 
         assertThat(result.getCode()).isEqualTo(404);
         assertThat(result.getMessage()).isEqualTo("资源不存在");
@@ -42,8 +64,8 @@ class ResultTest {
     }
 
     @Test
-    void errorShouldAllowCustomCodeAndMessage() {
-        Result<Void> result = Result.error(409, "订单状态已变化，请刷新后重试");
+    void failShouldAllowCustomCodeAndMessage() {
+        Result<Void> result = Result.fail(ResultCode.CONFLICT, "订单状态已变化，请刷新后重试");
 
         assertThat(result.getCode()).isEqualTo(409);
         assertThat(result.getMessage()).isEqualTo("订单状态已变化，请刷新后重试");
@@ -52,7 +74,7 @@ class ResultTest {
 
     @Test
     void serializedJsonShouldAlwaysContainCodeMessageAndData() throws Exception {
-        String json = objectMapper.writeValueAsString(Result.error(ResultCode.UNAUTHORIZED));
+        String json = objectMapper.writeValueAsString(Result.fail(ResultCode.UNAUTHORIZED));
         JsonNode node = objectMapper.readTree(json);
 
         assertThat(node.get("code").asInt()).isEqualTo(401);

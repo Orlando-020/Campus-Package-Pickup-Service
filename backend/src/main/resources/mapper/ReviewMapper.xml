@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.runner.mapper.ReviewMapper">
+
+    <!-- review 基础 CRUD；create_time 由数据库默认值维护 -->
+    <sql id="BaseColumnList">
+        id, order_id, reviewer_id, reviewee_id, score, content, role_type, create_time
+    </sql>
+
+    <insert id="insert" parameterType="Review" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO review
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="orderId != null">order_id,</if>
+            <if test="reviewerId != null">reviewer_id,</if>
+            <if test="revieweeId != null">reviewee_id,</if>
+            <if test="score != null">score,</if>
+            <if test="content != null">content,</if>
+            <if test="roleType != null">role_type,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="orderId != null">#{orderId},</if>
+            <if test="reviewerId != null">#{reviewerId},</if>
+            <if test="revieweeId != null">#{revieweeId},</if>
+            <if test="score != null">#{score},</if>
+            <if test="content != null">#{content},</if>
+            <if test="roleType != null">#{roleType},</if>
+        </trim>
+    </insert>
+
+    <select id="selectById" resultType="Review">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM review
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateById" parameterType="Review">
+        UPDATE review
+        <set>
+            <if test="orderId != null">order_id = #{orderId},</if>
+            <if test="reviewerId != null">reviewer_id = #{reviewerId},</if>
+            <if test="revieweeId != null">reviewee_id = #{revieweeId},</if>
+            <if test="score != null">score = #{score},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="roleType != null">role_type = #{roleType},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectList" resultType="Review">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM review
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM review
+    </select>
+</mapper>

@@ -30,44 +30,58 @@ public class Result<T> {
     private T data;
 
     /**
-     * 构造无数据的成功响应。
+     * 构造无数据的成功响应（code=200）。
      */
-    public static <T> Result<T> success() {
-        return success(null);
+    public static <T> Result<T> ok() {
+        return ok(null);
     }
 
     /**
-     * 构造带数据的成功响应。
+     * 构造带数据的成功响应（code=200）。
      */
-    public static <T> Result<T> success(T data) {
-        return success(ResultCode.SUCCESS.getMessage(), data);
+    public static <T> Result<T> ok(T data) {
+        return ok(ResultCode.SUCCESS.getMessage(), data);
     }
 
     /**
-     * 构造带自定义提示信息和数据的成功响应。
+     * 构造带自定义提示信息和数据的成功响应（code=200）。
      */
-    public static <T> Result<T> success(String message, T data) {
+    public static <T> Result<T> ok(String message, T data) {
         return new Result<>(ResultCode.SUCCESS.getCode(), message, data);
     }
 
     /**
-     * 根据预定义响应码构造失败响应。
+     * 构造默认失败响应（code=500，data=null）。
      */
-    public static <T> Result<T> error(ResultCode resultCode) {
-        return error(resultCode, resultCode.getMessage());
+    public static <T> Result<T> fail() {
+        return fail(ResultCode.INTERNAL_ERROR);
     }
 
     /**
-     * 使用预定义响应码和自定义提示信息构造失败响应。
+     * 构造使用默认 500 状态码和自定义提示信息的失败响应。
      */
-    public static <T> Result<T> error(ResultCode resultCode, String message) {
-        return error(resultCode.getCode(), message);
+    public static <T> Result<T> fail(String message) {
+        return fail(ResultCode.INTERNAL_ERROR, message);
     }
 
     /**
      * 使用自定义状态码和提示信息构造失败响应，data 固定为 null。
      */
-    public static <T> Result<T> error(int code, String message) {
+    public static <T> Result<T> fail(int code, String message) {
         return new Result<>(code, message, null);
+    }
+
+    /**
+     * 根据预定义响应码构造失败响应。
+     */
+    public static <T> Result<T> fail(ResultCode resultCode) {
+        return fail(resultCode, resultCode.getMessage());
+    }
+
+    /**
+     * 使用预定义响应码和自定义提示信息构造失败响应。
+     */
+    public static <T> Result<T> fail(ResultCode resultCode, String message) {
+        return fail(resultCode.getCode(), message);
     }
 }

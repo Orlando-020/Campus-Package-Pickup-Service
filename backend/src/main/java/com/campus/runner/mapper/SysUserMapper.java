@@ -1,0 +1,42 @@
+package com.campus.runner.mapper;
+
+import com.campus.runner.entity.SysUser;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+/**
+ * 用户表 sys_user 的 MyBatis Mapper。
+ */
+@Mapper
+public interface SysUserMapper {
+
+    /**
+     * 新增用户，自增主键回填到实体的 id 字段。
+     */
+    int insert(SysUser user);
+
+    /**
+     * 按主键查询用户。
+     */
+    SysUser selectById(@Param("id") Long id);
+
+    /**
+     * 按主键动态更新非空字段。
+     */
+    int updateById(SysUser user);
+
+    /**
+     * 分页查询用户列表，按 id 倒序。
+     *
+     * @param offset 偏移量，从 0 开始
+     * @param limit  每页条数
+     */
+    List<SysUser> selectList(@Param("offset") int offset, @Param("limit") int limit);
+
+    /**
+     * 统计用户总数，配合 PageResult.total 使用。
+     */
+    long count();
+}

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.campus.runner.mapper.OrderTrackMapper">
+
+    <!-- order_track 基础 CRUD；fromStatus/toStatus 为 OrderStatus 枚举，create_time 由数据库默认值维护 -->
+    <sql id="BaseColumnList">
+        id, order_id, from_status, to_status, operator_id, description, create_time
+    </sql>
+
+    <insert id="insert" parameterType="OrderTrack" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO order_track
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="orderId != null">order_id,</if>
+            <if test="fromStatus != null">from_status,</if>
+            <if test="toStatus != null">to_status,</if>
+            <if test="operatorId != null">operator_id,</if>
+            <if test="description != null">description,</if>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <if test="orderId != null">#{orderId},</if>
+            <if test="fromStatus != null">#{fromStatus},</if>
+            <if test="toStatus != null">#{toStatus},</if>
+            <if test="operatorId != null">#{operatorId},</if>
+            <if test="description != null">#{description},</if>
+        </trim>
+    </insert>
+
+    <select id="selectById" resultType="OrderTrack">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_track
+        WHERE id = #{id}
+    </select>
+
+    <update id="updateById" parameterType="OrderTrack">
+        UPDATE order_track
+        <set>
+            <if test="orderId != null">order_id = #{orderId},</if>
+            <if test="fromStatus != null">from_status = #{fromStatus},</if>
+            <if test="toStatus != null">to_status = #{toStatus},</if>
+            <if test="operatorId != null">operator_id = #{operatorId},</if>
+            <if test="description != null">description = #{description},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectList" resultType="OrderTrack">
+        SELECT
+        <include refid="BaseColumnList"/>
+        FROM order_track
+        ORDER BY create_time ASC, id ASC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*)
+        FROM order_track
+    </select>
+</mapper>

@@ -6,14 +6,21 @@ spring:
     name: campus-runner
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    # 可通过环境变量 DB_HOST / DB_PORT / DB_NAME / DB_USERNAME / DB_PASSWORD 覆盖
-    url: "jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:campus_runner}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:123456}
+    # 本地 MySQL 8 的 campus_runner 库（root/123456，仅课程本地环境使用）
+    url: "jdbc:mysql://localhost:3306/campus_runner?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+    username: root
+    password: 123456
 
-# MyBatis 骨架配置：XML 映射文件后续放在 resources/mapper 下
+# MyBatis 配置：XML 映射文件位于 resources/mapper，实体类别名和驼峰映射自动生效
 mybatis:
-  mapper-locations: classpath*:mapper/**/*.xml
+  mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.campus.runner.entity
   configuration:
     map-underscore-to-camel-case: true
+
+# JWT 配置（供后续登录与鉴权组件使用）
+jwt:
+  # HS256 要求密钥长度不少于 32 字节；这是本地开发占位密钥，生产环境必须替换
+  secret: campus-runner-jwt-secret-key-change-me-in-production-2026
+  # 令牌有效期，单位毫秒（86400000 = 24 小时）
+  expire: 86400000

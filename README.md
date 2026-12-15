@@ -2,7 +2,7 @@
 
 前后端分离的校园跑腿代取平台课程项目。后端使用 Spring Boot + MyBatis + MySQL，前端使用 Vue 3 + Vite + Element Plus。
 
-> 当前处于**工程骨架阶段**：已完成基础工程、数据库初始化脚本、统一响应结构和系统接口设计清单；登录、下单、接单等业务代码将在后续迭代中实现。
+> 当前处于**基础设施阶段**：已完成前后端工程骨架、数据库初始化脚本、统一响应/分页/异常处理、跨域配置、订单状态枚举、实体与 MyBatis Mapper（含基础 CRUD 和抢单乐观锁），以及系统接口设计清单；登录、下单、接单等业务代码将在后续迭代中实现。
 
 ## 技术栈
 
@@ -37,18 +37,35 @@ campus-runner/
 │       │   ├── java/com/campus/runner/
 │       │   │   ├── CampusRunnerApplication.java
 │       │   │   ├── common/
+│       │   │   │   ├── BizException.java
+│       │   │   │   ├── GlobalExceptionHandler.java
+│       │   │   │   ├── PageResult.java
 │       │   │   │   ├── Result.java
 │       │   │   │   ├── ResultCode.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── config/
+│       │   │   │   ├── CorsConfig.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── controller/
 │       │   │   │   └── package-info.java
 │       │   │   ├── dto/
 │       │   │   │   └── package-info.java
 │       │   │   ├── entity/
+│       │   │   │   ├── OrderTask.java
+│       │   │   │   ├── OrderTrack.java
+│       │   │   │   ├── Review.java
+│       │   │   │   ├── SysUser.java
+│       │   │   │   ├── TaskType.java
+│       │   │   │   └── package-info.java
+│       │   │   ├── enums/
+│       │   │   │   ├── OrderStatus.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── mapper/
+│       │   │   │   ├── OrderTaskMapper.java
+│       │   │   │   ├── OrderTrackMapper.java
+│       │   │   │   ├── ReviewMapper.java
+│       │   │   │   ├── SysUserMapper.java
+│       │   │   │   ├── TaskTypeMapper.java
 │       │   │   │   └── package-info.java
 │       │   │   ├── service/
 │       │   │   │   ├── impl/
@@ -59,10 +76,22 @@ campus-runner/
 │       │   └── resources/
 │       │       ├── application.yml
 │       │       └── mapper/
-│       │           └── .gitkeep
+│       │           ├── OrderTaskMapper.xml
+│       │           ├── OrderTrackMapper.xml
+│       │           ├── ReviewMapper.xml
+│       │           ├── SysUserMapper.xml
+│       │           └── TaskTypeMapper.xml
 │       └── test/
-│           └── java/com/campus/runner/common/
-│               └── ResultTest.java
+│           └── java/com/campus/runner/
+│               ├── common/
+│               │   ├── BizExceptionTest.java
+│               │   ├── GlobalExceptionHandlerTest.java
+│               │   ├── PageResultTest.java
+│               │   └── ResultTest.java
+│               ├── enums/
+│               │   └── OrderStatusTest.java
+│               └── mapper/
+│                   └── MapperXmlTest.java
 ├── frontend/
 │   ├── .gitignore
 │   ├── index.html
@@ -99,17 +128,18 @@ campus-runner/
 | --- | --- |
 | `backend/pom.xml` | Maven 工程配置：Spring Boot、Java 21、MyBatis、MySQL、Lombok、JJWT、BCrypt、commons-lang3 |
 | `backend/src/main/java/com/campus/runner/CampusRunnerApplication.java` | Spring Boot 启动类，通过 `@MapperScan` 扫描 `com.campus.runner.mapper` |
-| `backend/.../common/` | 通用组件：统一响应 `Result<T>`、响应码 `ResultCode`；后续放业务异常、全局异常处理、常量等 |
-| `backend/.../config/` | Spring 配置类：跨域、拦截器、JWT 属性等（后续补充） |
+| `backend/.../common/` | 通用组件：`Result<T>` 统一响应、`ResultCode` 响应码、`PageResult<T>` 分页结果、`BizException` 业务异常、`GlobalExceptionHandler` 全局异常处理 |
+| `backend/.../config/` | Spring 配置类：跨域配置 `CorsConfig`；拦截器、JWT 配置属性等后续补充 |
 | `backend/.../controller/` | 控制层：REST 接口入口（后续补充） |
 | `backend/.../service/`、`service/impl/` | 业务层接口与实现（后续补充） |
-| `backend/.../mapper/` | MyBatis Mapper 接口（后续补充） |
-| `backend/.../entity/` | 与数据库表对应的实体类（后续补充） |
+| `backend/.../mapper/` | 5 个 MyBatis Mapper 接口（`@Mapper`），包含基础 CRUD、`count` 和抢单乐观锁方法 |
+| `backend/.../entity/` | 5 张表对应的实体类（`SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，Lombok `@Data`） |
+| `backend/.../enums/` | 订单状态枚举 `OrderStatus` 及 `canTransfer(from, to)` 合法流转判断 |
 | `backend/.../dto/` | 请求参数对象（后续补充） |
 | `backend/.../vo/` | 返回给前端的视图对象（后续补充） |
-| `backend/src/main/resources/application.yml` | 端口、数据源、MyBatis 骨架配置 |
-| `backend/src/main/resources/mapper/` | MyBatis XML 映射文件目录 |
-| `backend/src/test/` | 后端单元测试，目前包含 `ResultTest` |
+| `backend/src/main/resources/application.yml` | 端口、数据源（默认 `campus_runner`，root/123456）、MyBatis、JWT（secret 与 expire=86400000）配置 |
+| `backend/src/main/resources/mapper/` | 5 个 Mapper XML：基础 CRUD SQL 与订单抢单乐观锁 SQL |
+| `backend/src/test/` | 后端单元测试：统一响应、分页、业务异常、全局异常处理、订单状态流转、Mapper XML 解析 |
 | `frontend/` | Vue 3 + Vite 前端工程 |
 | `frontend/src/main.js` | 前端入口，注册 Pinia、Vue Router、Element Plus（中文语言包） |
 | `frontend/src/App.vue` | 根组件，仅承载 `<router-view />` |
@@ -124,7 +154,7 @@ campus-runner/
 | `sql/init.sql` | 数据库初始化脚本：创建 `campus_runner`、5 张业务表、索引、外键、CHECK 约束和预置数据 |
 | `.gitignore` | 忽略 `backend/target/`、`frontend/node_modules/`、`frontend/dist/`、日志、IDE 目录、环境变量文件和本地缓存 |
 
-每个 Java 业务包下的 `package-info.java` 只用于保留包目录并说明该包的职责，不代表已存在业务代码。
+`controller`、`dto`、`service`、`vo` 等尚未实现业务代码的包通过 `package-info.java` 保留目录并说明职责。
 
 ## 环境要求
 
@@ -164,31 +194,30 @@ cmd /c "mysql -u root -p --default-character-set=utf8mb4 < sql\init.sql"
 
 ### 2. 启动后端
 
-`application.yml` 中的数据库账号密码支持环境变量覆盖：
+`application.yml` 中已写入课程要求的本地默认配置：
 
-| 环境变量 | 默认值 | 说明 |
+| 配置项 | 值 | 说明 |
 | --- | --- | --- |
-| `DB_HOST` | `localhost` | MySQL 主机 |
-| `DB_PORT` | `3306` | MySQL 端口 |
-| `DB_NAME` | `campus_runner` | 数据库名 |
-| `DB_USERNAME` | `root` | 数据库用户名 |
-| `DB_PASSWORD` | `123456` | 数据库密码，默认值仅为本地占位，请使用实际密码覆盖 |
+| `spring.datasource.url` | `jdbc:mysql://localhost:3306/campus_runner?...` | 本地 MySQL 8 的 `campus_runner` 库 |
+| `spring.datasource.username` | `root` | 数据库用户名 |
+| `spring.datasource.password` | `123456` | 数据库密码（仅本地课程环境占位） |
+| `mybatis.mapper-locations` | `classpath:mapper/*.xml` | Mapper XML 位置 |
+| `mybatis.type-aliases-package` | `com.campus.runner.entity` | 实体类别名包 |
+| `mybatis.configuration.map-underscore-to-camel-case` | `true` | 下划线列名转驼峰属性 |
+| `jwt.secret` | 本地开发占位密钥（不少于 32 字节） | JWT 签名密钥，生产环境必须替换 |
+| `jwt.expire` | `86400000` | JWT 有效期（毫秒，24 小时） |
 
-PowerShell：
+如果本机 MySQL 的账号或密码与默认值不同，可以修改 `application.yml`，或使用 Spring Boot 的标准环境变量覆盖（如 `SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`；JWT 密钥可用 `JWT_SECRET` 覆盖）。例如：
 
 ```powershell
 cd backend
-$env:DB_USERNAME = "root"
-$env:DB_PASSWORD = "你的数据库密码"
+$env:SPRING_DATASOURCE_PASSWORD = "你的数据库密码"
 mvn spring-boot:run
 ```
 
-macOS / Linux：
-
 ```bash
 cd backend
-export DB_USERNAME=root
-export DB_PASSWORD='你的数据库密码'
+export SPRING_DATASOURCE_PASSWORD='你的数据库密码'
 mvn spring-boot:run
 ```
 
@@ -200,7 +229,7 @@ mvn clean package
 java -jar target/campus-runner-0.0.1-SNAPSHOT.jar
 ```
 
-后端启动后监听 `http://localhost:8080`。当前没有业务 Controller，启动日志中出现 `No MyBatis mapper was found` 属于骨架阶段的正常提示。
+后端启动后监听 `http://localhost:8080`。当前已注册 5 个 Mapper，但还没有业务 Controller；启动时 MyBatis 会解析 `resources/mapper` 下的 XML。
 
 > 请勿把真实数据库密码、JWT 密钥等敏感信息提交到仓库。部署环境应使用环境变量或外部配置覆盖默认值。
 
@@ -234,7 +263,7 @@ cd frontend && npm install element-plus axios vue-router pinia echarts
 1. 前端页面通过 `src/api/request.js` 中的 Axios 实例发请求，`baseURL` 为 `/api`。
 2. 开发环境由 `vite.config.js` 将 `/api/**` 转发到 `http://localhost:8080`。
 3. 后端接口路径统一以 `/api` 开头，返回统一响应结构（见“统一响应格式”）。
-4. 当前后端尚未实现认证与业务接口；登录、JWT 校验、全局异常处理等会在后续步骤接入。
+4. 当前后端已具备统一响应、全局异常处理、跨域配置、实体与 Mapper 基础设施，但尚未实现认证与业务接口；登录、JWT 生成与校验等会在后续步骤接入。
 
 ## 数据库设计
 
@@ -302,7 +331,7 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
   - `DONE` 已完成，等待双方评价；
   - `REVIEWED` 双方均已评价；
   - `CANCELLED` 已取消。
-  用 `VARCHAR(20)` + CHECK 约束而不是 ENUM，与角色字段同理：可读性好、后续扩展状态时只需调整 CHECK。状态机由业务层控制：`PENDING → ACCEPTED → DELIVERING → DONE → REVIEWED`，以及取消分支 `PENDING/ACCEPTED/DELIVERING → CANCELLED`（管理员）。
+  用 `VARCHAR(20)` + CHECK 约束而不是 ENUM，与角色字段同理：可读性好、后续扩展状态时只需调整 CHECK。状态机由业务层通过 `OrderStatus.canTransfer` 控制：`PENDING → ACCEPTED → DELIVERING → DONE → REVIEWED`；取消分支为 `PENDING → CANCELLED`（发布者或管理员）和 `ACCEPTED → CANCELLED`（管理员），`DELIVERING` 及之后的状态不能取消。
 - **`version INT DEFAULT 0`（抢单乐观锁）**：多个跑腿员同时抢同一单时，如果直接“先查再改”容易发生并发重复接单。接单 SQL 使用条件更新：
   ```sql
   UPDATE order_task
@@ -367,6 +396,67 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 - **后续可扩展**：可增加“信用分变更流水”表、订单举报/申诉表、文件上传表等；订单列表查询量增大后可补充组合索引 `(status, create_time)`；当前脚本没有使用存储过程或触发器，状态机与轨迹写入放在业务事务中，便于调试和答辩演示。
 - **答辩时可选的重点**：为什么角色和状态用 `VARCHAR + CHECK` 而不是 ENUM；为什么认证状态要单独存；为什么用 `DECIMAL` 而不是浮点数；`version` 乐观锁如何防止重复接单；轨迹表为什么要记录前后状态和操作人；评价表唯一索引为什么是 `(order_id, reviewer_id)`。
 
+## 后端基础设施
+
+后端已具备以下基础设施，业务层可以直接复用：
+
+| 组件 | 位置 | 说明 |
+| --- | --- | --- |
+| 配置文件 | `backend/src/main/resources/application.yml` | 端口 8080；数据源默认连接 `campus_runner`（root/123456，可用环境变量覆盖）；MyBatis 配置 `mapper-locations=classpath:mapper/*.xml`、`type-aliases-package=com.campus.runner.entity`、`map-underscore-to-camel-case=true`；`jwt.secret` 与 `jwt.expire=86400000` |
+| 统一响应 | `common/Result.java` | `code`、`message`、`data`，提供 `ok()` / `fail()` 系列静态方法 |
+| 分页结果 | `common/PageResult.java` | `total`、`list`、`pageNum`、`pageSize` |
+| 业务异常 | `common/BizException.java` | 运行时异常，携带 `code` 和 `message`；`new BizException("...")` 默认使用 400 |
+| 全局异常处理 | `common/GlobalExceptionHandler.java` | `@RestControllerAdvice`，捕获 `BizException` 与 `Exception`，统一返回 `Result.fail(...)` 并设置对应 HTTP 状态码 |
+| 跨域配置 | `config/CorsConfig.java` | 放行 `http://localhost:5173`，允许 GET/POST/PUT/PATCH/DELETE/OPTIONS 与任意请求头 |
+| 订单状态枚举 | `enums/OrderStatus.java` | 6 个状态与 `canTransfer(from, to)` 合法流转判断 |
+| 实体类 | `entity/*.java` | `SysUser`、`TaskType`、`OrderTask`、`OrderTrack`、`Review`，均使用 Lombok `@Data` |
+| Mapper 接口 | `mapper/*.java` | 5 个 `@Mapper` 接口，均含 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count` |
+| Mapper XML | `resources/mapper/*.xml` | 与 5 个接口一一对应的基础 CRUD SQL；`OrderTaskMapper` 额外提供抢单乐观锁 SQL |
+
+### 实体、Mapper 与表对应关系
+
+| 数据表 | 实体类 | Mapper 接口 | XML 文件 |
+| --- | --- | --- | --- |
+| `sys_user` | `SysUser` | `SysUserMapper` | `SysUserMapper.xml` |
+| `task_type` | `TaskType` | `TaskTypeMapper` | `TaskTypeMapper.xml` |
+| `order_task` | `OrderTask` | `OrderTaskMapper` | `OrderTaskMapper.xml` |
+| `order_track` | `OrderTrack` | `OrderTrackMapper` | `OrderTrackMapper.xml` |
+| `review` | `Review` | `ReviewMapper` | `ReviewMapper.xml` |
+
+说明：
+
+- `insert` 与 `updateById` 使用动态 SQL，只写入/更新非空字段，`create_time`、`update_time` 等由数据库默认值维护；`insert` 通过 `useGeneratedKeys` 回填自增主键。
+- `selectList(@Param("offset") int offset, @Param("limit") int limit)` 使用 `LIMIT #{offset}, #{limit}` 分页，`offset` 从 0 开始；`count()` 为 `PageResult.total` 提供总数。服务层后续按 `offset = (pageNum - 1) * pageSize` 计算偏移量。
+- `OrderTask.status` 和 `OrderTrack.fromStatus/toStatus` 使用 `OrderStatus` 枚举，MyBatis 默认按枚举名称与数据库 `VARCHAR` 列互相映射。
+- 抢单乐观锁方法：
+
+  ```java
+  int updateForGrab(@Param("id") Long id, @Param("runnerId") Long runnerId, @Param("version") Integer version);
+  ```
+
+  对应 SQL：
+
+  ```sql
+  UPDATE order_task
+  SET runner_id = #{runnerId}, status = 'ACCEPTED', version = version + 1
+  WHERE id = #{id} AND status = 'PENDING' AND version = #{version}
+  ```
+
+  业务层先查询订单拿到 `version`，再调用该方法；返回值为 0 表示订单已被抢或版本已变化，应抛出 `new BizException(ResultCode.CONFLICT, "订单已被其他同学接单")`，最终返回 409。
+
+### OrderStatus 合法流转
+
+| 变更前 | 允许变更到 |
+| --- | --- |
+| `PENDING` | `ACCEPTED`、`CANCELLED` |
+| `ACCEPTED` | `DELIVERING`、`CANCELLED` |
+| `DELIVERING` | `DONE` |
+| `DONE` | `REVIEWED` |
+| `REVIEWED` | 无（终态） |
+| `CANCELLED` | 无（终态） |
+
+`OrderStatus.canTransfer(from, to)` 对上述规则返回 `true`，其余组合（包括参数为 `null`、`DELIVERING → CANCELLED`、`DONE → CANCELLED`）返回 `false`。因此管理员取消订单只能取消 `PENDING` 或 `ACCEPTED` 状态的订单。
+
 ## 统一响应格式
 
 后端所有接口统一返回 `com.campus.runner.common.Result<T>`，JSON 固定包含 `code`、`message`、`data` 三个字段：
@@ -397,25 +487,29 @@ sys_user  1 ─── N  review           （reviewer_id / reviewee_id）
 | `409` | 数据状态冲突 | 例如订单已被接单、状态不允许当前操作 |
 | `500` | 服务器内部错误 | 未预期的服务端异常 |
 
-约定：HTTP 状态码与响应体中的 `code` 保持一致；错误场景后续由全局异常处理器统一返回对应状态码和 `Result.error(...)`。`Result` 只负责响应体结构。
+约定：HTTP 状态码与响应体中的 `code` 保持一致。`GlobalExceptionHandler` 已实现统一异常处理：`BizException` 转换为 `Result.fail(code, message)`，未预期异常转换为 `Result.fail(ResultCode.INTERNAL_ERROR)`，并设置对应的 HTTP 状态码。
 
 ### 工厂方法与使用示例
 
 `Result` 提供以下静态方法：
 
-- `Result.success()`：成功且无数据
-- `Result.success(data)`：成功并携带数据
-- `Result.success(message, data)`：成功、自定义提示信息并携带数据
-- `Result.error(ResultCode)`：使用预定义状态码和默认提示信息
-- `Result.error(ResultCode, message)`：使用预定义状态码和自定义提示信息
-- `Result.error(code, message)`：使用自定义状态码和提示信息，`data` 固定为 `null`
+- `Result.ok()`：成功且无数据（code=200）
+- `Result.ok(data)`：成功并携带数据（code=200）
+- `Result.ok(message, data)`：成功、自定义提示信息并携带数据
+- `Result.fail()`：默认失败响应（code=500，message=“服务器内部错误”）
+- `Result.fail(message)`：使用 500 状态码和自定义提示信息
+- `Result.fail(code, message)`：使用自定义状态码和提示信息，`data` 固定为 `null`
+- `Result.fail(ResultCode)`：使用预定义状态码和默认提示信息
+- `Result.fail(ResultCode, message)`：使用预定义状态码和自定义提示信息
 
 ```java
 // 用法示意（业务代码将在后续步骤接入）
-Result<Long> published = Result.success("发布成功", 1001L);
-Result<Void> notFound = Result.error(ResultCode.NOT_FOUND);
-Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同学接单");
+Result<Long> published = Result.ok(1001L);
+Result<Void> notFound = Result.fail(ResultCode.NOT_FOUND);
+throw new BizException(ResultCode.CONFLICT, "订单已被其他同学接单");
 ```
+
+`BizException` 还提供 `BizException(String message)`（默认 400）、`BizException(int code, String message)`、`BizException(ResultCode)` 等构造方法。`GlobalExceptionHandler` 捕获 `BizException` 时保留其 `code` 和 `message`；捕获其他 `Exception` 时记录错误日志并返回 500，不向客户端暴露内部异常细节。
 
 成功响应（以登录为例）：
 
@@ -449,7 +543,7 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 }
 ```
 
-### 分页数据结构
+### 分页数据结构（PageResult<T>）
 
 列表接口的 `data` 统一采用以下结构：
 
@@ -458,29 +552,30 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
   "code": 200,
   "message": "操作成功",
   "data": {
-    "items": [],
     "total": 0,
-    "page": 1,
-    "size": 10
+    "list": [],
+    "pageNum": 1,
+    "pageSize": 10
   }
 }
 ```
 
-`page` 从 1 开始，默认 `page=1`、`size=10`，`size` 最大 100；`items` 为当前页数据数组，`total` 为总记录数。
+对应 `PageResult<T>` 的四个字段：`pageNum` 从 1 开始，默认 `pageNum=1`、`pageSize=10`，`pageSize` 最大 100；`total` 为总记录数，`list` 为当前页数据数组。
 
 ## 系统接口设计清单
 
-> 本节是系统接口设计约定与清单，是后续业务开发的实现依据。当前阶段尚未实现对应的 Controller / Service / Mapper；实现时如需调整字段或规则，会同步更新本节。接口路径、角色、订单状态和字段命名均与 `sql/init.sql` 保持一致。
+> 本节是系统接口设计约定与清单，是后续业务开发的实现依据。当前阶段已生成实体与 Mapper 基础 CRUD，但尚未实现对应的 Controller / Service 业务流程；实现时如需调整字段或规则，会同步更新本节。接口路径、角色、订单状态和字段命名均与 `sql/init.sql`、`OrderStatus` 枚举保持一致。
 
 ### 通用约定
 
 - **Base URL**：`http://localhost:8080/api`
 - **数据格式**：请求体和响应体均为 `application/json; charset=UTF-8`。
+- **分页参数**：所有分页查询使用 `pageNum`（默认 1）和 `pageSize`（默认 10，最大 100）；返回 `data` 为 PageResult 结构，字段为 `total`、`list`、`pageNum`、`pageSize`。
 - **鉴权方式**：需要登录的接口在请求头携带 `Authorization: Bearer <token>`；公开接口为注册、登录、查询任务类型。
 - **角色**：
   - `USER` 普通用户：可发布订单、确认完成、评价跑腿员，也可申请成为跑腿员；
   - `RUNNER` 跑腿员：已通过认证的跑腿员，除可发布订单外，还可以浏览待接单订单、接单、确认取件、评价发布者；
-  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消未完成订单、查看统计数据，不参与发布、接单和评价。
+  - `ADMIN` 管理员：管理用户、审核跑腿员认证、查看全部订单、取消 `PENDING` 或 `ACCEPTED` 状态的订单、查看统计数据，不参与发布、接单和评价。
 - **认证状态**：`cert_status` 为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。只有 `role=RUNNER` 且 `cert_status=2` 且 `status=1` 的用户才能接单。
 - **订单可见性**：`PENDING` 订单对发布者、已认证跑腿员和管理员可见；进入 `ACCEPTED` 及之后的状态，仅发布者、当前接单跑腿员和管理员可见。已登录用户可以查看用户收到的评价。
 - **时间与金额**：时间格式统一为 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai）；赏金单位为元，最多两位小数。
@@ -499,7 +594,7 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 
 ### 订单状态流转与业务规则
 
-状态流转：
+状态流转（合法流转由 `OrderStatus.canTransfer(from, to)` 统一判断）：
 
 - 发布订单：无 → `PENDING`，同时写入一条 `order_track`（`from_status=NULL`，`to_status=PENDING`）
 - 接单：`PENDING → ACCEPTED`，`POST /api/orders/{id}/accept`
@@ -507,17 +602,17 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 - 确认完成：`DELIVERING → DONE`，`POST /api/orders/{id}/confirm`
 - 评价完成：当发布者和跑腿员都提交评价后，`DONE → REVIEWED`（由系统自动完成，同时写入轨迹）
 - 发布者取消：`PENDING → CANCELLED`，`DELETE /api/orders/{id}`
-- 管理员取消：`PENDING / ACCEPTED / DELIVERING → CANCELLED`，`POST /api/admin/orders/{id}/cancel`
+- 管理员取消：`PENDING / ACCEPTED → CANCELLED`，`POST /api/admin/orders/{id}/cancel`
 
 业务规则：
 
 1. `USER` 和 `RUNNER` 都可以发布订单；只有已认证的跑腿员（`role=RUNNER`、`cert_status=2`、`status=1`）可以接单，且不能接自己发布的订单。
-2. 接单使用乐观锁：服务端按 `version` 条件更新，`WHERE id=? AND status='PENDING' AND version=?`，同时写入 `runner_id`、把 `version+1`；只有一个并发请求能成功，其余返回 `409`。
+2. 接单使用乐观锁：服务端调用 `OrderTaskMapper.updateForGrab(id, runnerId, version)`，按 `version` 条件更新，`WHERE id=? AND status='PENDING' AND version=?`，同时写入 `runner_id`、把 `version+1`；只有一个并发请求能成功，其余返回 `409`。
 3. 只有当前接单跑腿员可以执行“确认取件”，只有发布者可以执行“确认完成”。
 4. 发布者只能在 `PENDING` 状态修改或取消订单；取消是逻辑取消（状态变为 `CANCELLED`），不物理删除订单，历史轨迹保留。
 5. 订单为 `DONE` 时，发布者和接单跑腿员可以互相评价，每方对同一订单只能评价一次；双方均完成评价后订单变为 `REVIEWED`；只有一方评价时订单保持 `DONE`，另一方仍可继续评价。
 6. 状态变更、写入 `order_track`、写入评价/更新为 `REVIEWED` 等涉及多表一致性的操作必须在同一事务中完成；不满足状态或权限时返回 `403` 或 `409`。
-7. 管理员可以启用/禁用用户、审核跑腿员认证、查看全部订单、取消未完成订单；管理员不能禁用自己的账号；被禁用的用户不能登录和发起新操作，历史数据保留。
+7. 管理员可以启用/禁用用户、审核跑腿员认证、查看全部订单、取消 `PENDING` 或 `ACCEPTED` 状态的订单；管理员不能禁用自己的账号；被禁用的用户不能登录和发起新操作，历史数据保留。
 8. 待审核（`cert_status=1`）的用户不能再提交认证申请；被驳回（`cert_status=3`）的普通用户可以重新申请；审核通过后角色变为 `RUNNER`，`cert_status=2`。
 
 ### 1. 认证与用户
@@ -550,7 +645,7 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/orders` | 登录（已认证跑腿员） | 接单大厅分页列表，仅返回 `PENDING` 订单，按 `create_time` 倒序 | Query：`page`、`size`、`taskTypeId`、`keyword` | 分页订单摘要 |
+| GET | `/api/orders` | 登录（已认证跑腿员） | 接单大厅分页列表，仅返回 `PENDING` 订单，按 `create_time` 倒序 | Query：`pageNum`、`pageSize`、`taskTypeId`、`keyword` | 分页订单摘要 |
 | POST | `/api/orders` | 登录（`USER` / `RUNNER`） | 发布跑腿订单，生成 `order_no` 并写入初始轨迹 | Body：订单字段（见下表） | 新订单 `id`、`orderNo` |
 | GET | `/api/orders/{id}` | 登录（按订单可见性校验） | 查看订单详情 | Path：`id` | 订单详情 |
 | PUT | `/api/orders/{id}` | 登录（发布者，`PENDING`） | 修改订单内容 | Path：`id`；Body：订单字段（见下表） | 更新后的订单详情 |
@@ -558,8 +653,8 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 | POST | `/api/orders/{id}/accept` | 登录（已认证跑腿员，非发布者，`PENDING`） | 接单：`PENDING → ACCEPTED`，乐观锁更新 `runner_id`、`version`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
 | POST | `/api/orders/{id}/pickup` | 登录（当前接单跑腿员，`ACCEPTED`） | 确认取件：`ACCEPTED → DELIVERING`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
 | POST | `/api/orders/{id}/confirm` | 登录（发布者，`DELIVERING`） | 确认完成：`DELIVERING → DONE`，写入轨迹 | Path：`id` | 更新后的订单摘要 |
-| GET | `/api/orders/mine/published` | 登录（`USER` / `RUNNER`） | 我发布的订单分页列表 | Query：`page`、`size`、`status` | 分页订单摘要 |
-| GET | `/api/orders/mine/accepted` | 登录（已认证跑腿员） | 我接单的订单分页列表 | Query：`page`、`size`、`status` | 分页订单摘要 |
+| GET | `/api/orders/mine/published` | 登录（`USER` / `RUNNER`） | 我发布的订单分页列表 | Query：`pageNum`、`pageSize`、`status` | 分页订单摘要 |
+| GET | `/api/orders/mine/accepted` | 登录（已认证跑腿员） | 我接单的订单分页列表 | Query：`pageNum`、`pageSize`、`status` | 分页订单摘要 |
 | GET | `/api/orders/{id}/tracks` | 登录（按订单可见性校验） | 查询订单轨迹时间线，按 `create_time` 升序 | Path：`id` | 数组：轨迹记录 |
 
 发布/修改订单的请求体字段（对应 `order_task` 表字段）：
@@ -588,7 +683,7 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 | --- | --- | --- | --- | --- | --- |
 | POST | `/api/orders/{id}/reviews` | 登录（订单参与者，订单为 `DONE`，本人尚未评价） | 评价订单对方，每方每单一次；双方均评价后订单变为 `REVIEWED` | Path：`id`；Body：`score`、`content` | 评价记录：`id`、`orderId`、`reviewerId`、`revieweeId`、`score`、`content`、`roleType`、`createTime` |
 | GET | `/api/orders/{id}/reviews` | 登录 | 查询某订单的全部评价（0–2 条） | Path：`id` | 评价记录数组（含评价人、被评价人昵称） |
-| GET | `/api/users/{id}/reviews` | 登录 | 查询某位用户收到的评价 | Path：`id`；Query：`page`、`size` | 分页评价列表（含评价人昵称、评分、内容、方向、时间） |
+| GET | `/api/users/{id}/reviews` | 登录 | 查询某位用户收到的评价 | Path：`id`；Query：`pageNum`、`pageSize` | 分页评价列表（含评价人昵称、评分、内容、方向、时间） |
 
 说明：
 
@@ -601,11 +696,11 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 
 | 方法 | 路径 | 权限 | 说明 | 请求 | 主要返回数据 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/api/admin/users` | 管理员 | 用户分页列表 | Query：`page`、`size`、`keyword`、`role`、`status`、`certStatus` | 分页用户摘要（不含密码） |
+| GET | `/api/admin/users` | 管理员 | 用户分页列表 | Query：`pageNum`、`pageSize`、`keyword`、`role`、`status`、`certStatus` | 分页用户摘要（不含密码） |
 | PATCH | `/api/admin/users/{id}/status` | 管理员 | 启用或禁用用户，不能禁用自己 | Path：`id`；Body：`status`（`1` 正常 / `0` 禁用） | 更新后的用户状态 |
 | PATCH | `/api/admin/users/{id}/cert-status` | 管理员 | 审核跑腿员认证（仅 `cert_status=1` 的用户可审核） | Path：`id`；Body：`certStatus`（`2` 通过 / `3` 驳回） | 更新后的用户摘要 |
-| GET | `/api/admin/orders` | 管理员 | 全部订单分页列表 | Query：`page`、`size`、`status`、`taskTypeId`、`keyword` | 分页订单摘要 |
-| POST | `/api/admin/orders/{id}/cancel` | 管理员 | 取消未完成订单（`PENDING` / `ACCEPTED` / `DELIVERING` → `CANCELLED`） | Path：`id` | 更新后的订单摘要 |
+| GET | `/api/admin/orders` | 管理员 | 全部订单分页列表 | Query：`pageNum`、`pageSize`、`status`、`taskTypeId`、`keyword` | 分页订单摘要 |
+| POST | `/api/admin/orders/{id}/cancel` | 管理员 | 取消订单（仅 `PENDING` / `ACCEPTED` 可取消，状态变为 `CANCELLED`） | Path：`id` | 更新后的订单摘要 |
 
 说明：审核通过时把 `role` 设为 `RUNNER`、`cert_status` 设为 `2`；驳回时 `cert_status` 设为 `3`，角色保持 `USER`。管理员取消订单、审核认证时同样需要保持数据一致性（必要时写入轨迹/更新状态）。
 
@@ -641,19 +736,22 @@ Result<Void> conflict = Result.error(ResultCode.CONFLICT, "订单已被其他同
 
 已包含：
 
-- 后端 Maven 工程、依赖配置、启动类、`application.yml` 骨架和 `Result` / `ResultCode` 统一响应结构；
-- `ResultTest` 单元测试（5 个用例，覆盖工厂方法与 JSON 序列化后 `data` 字段存在性）；
-- 数据库初始化脚本 `sql/init.sql`：`sys_user`、`task_type`、`order_task`、`order_track`、`review` 5 张表，包含主键、唯一键、外键、CHECK 约束、订单 `status` 与 `create_time` 索引，以及 3 个演示账号和 6 条任务类型数据；
+- 后端 Maven 工程、依赖配置、启动类与 `application.yml`（数据源、MyBatis、JWT 配置）；
+- 通用基础设施：`Result`（`ok`/`fail`）、`ResultCode`、`PageResult`、`BizException`、`GlobalExceptionHandler`；
+- 跨域配置 `CorsConfig` 和订单状态枚举 `OrderStatus`（合法流转由 `canTransfer` 判定）；
+- 5 个实体类、5 个 Mapper 接口与 5 个 XML：基础 `insert`、`selectById`、`updateById`、`selectList(offset, limit)`、`count`，以及 `OrderTaskMapper.updateForGrab` 抢单乐观锁；
+- 数据库初始化脚本 `sql/init.sql`：5 张表、主键、唯一键、外键、CHECK 约束、订单 `status` 与 `create_time` 索引，以及 3 个演示账号和 6 条任务类型数据；
 - 前端 Vite + Vue 3 工程、Element Plus / Pinia / Vue Router / Axios / ECharts 依赖、Pinia/Router/Element Plus 入口接入、Axios 实例与 `/api` 代理；
-- 本 README 中的数据库设计说明、统一响应规范和系统接口设计清单。
+- 后端单元测试（Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、Mapper XML 解析，共 16 个用例）；
+- 本 README 中的数据库设计说明、后端基础设施说明、统一响应规范和系统接口设计清单。
 
 尚未包含（后续迭代）：
 
-- 与 5 张表对应的实体类、DTO、VO、Mapper 接口与 XML 映射；
-- 登录注册、JWT 生成与校验、BCrypt 密码校验、角色与认证状态权限拦截；
-- 业务 Controller / Service 代码（认证与用户、跑腿员认证、任务类型、订单及状态流转、评价、管理员、统计）；
-- 全局异常处理、参数校验、分页封装；
+- JWT 工具类、JWT 拦截器/过滤器、登录注册、BCrypt 密码校验、角色与认证状态权限拦截（`application.yml` 中已预留 `jwt.secret` 和 `jwt.expire`）；
+- DTO、VO、业务 Service、Controller（认证与用户、跑腿员认证、任务类型、订单及状态流转、评价、管理员、统计）；
+- 动态查询条件封装与参数校验（如 Bean Validation）；
+- 与业务接口对应的集成测试和完整测试用例；
 - 前端业务页面、Pinia 业务 store、API 模块、ECharts 图表页面；
-- 生产部署配置与更完整的测试。
+- 生产部署配置。
 
-建议后续按“实体与 Mapper → 通用异常处理与 JWT → 认证、跑腿员认证、任务类型 → 订单与乐观锁状态流转 → 评价 → 管理员与统计 → 前端页面联调”的顺序推进。
+建议后续按“JWT 配置属性与工具类 → 认证与用户 → 跑腿员认证、任务类型 → 订单与乐观锁状态流转 → 评价 → 管理员与统计 → 前端页面联调”的顺序推进。
