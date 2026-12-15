@@ -22,3 +22,7 @@ Thumbs.db
 !.env.example
 *.local
 .npm-cache/
+
+# ---------- 本地图片上传目录 ----------
+upload/
+backend/upload/

@@ -10,6 +10,10 @@ spring:
     url: "jdbc:mysql://localhost:3306/campus_runner?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
     username: root
     password: 123456
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 
 # MyBatis 配置：XML 映射文件位于 resources/mapper，实体类别名和驼峰映射自动生效
 mybatis:
@@ -24,3 +28,8 @@ jwt:
   secret: campus-runner-jwt-secret-key-change-me-in-production-2026
   # 令牌有效期，单位毫秒（86400000 = 24 小时）
   expire: 86400000
+
+# 本地图片上传配置：文件保存目录，启动后通过 /uploads/** 静态访问
+app:
+  upload:
+    dir: upload

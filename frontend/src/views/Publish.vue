@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 
 import { publishOrder } from '@/api/order'
 import { getTaskTypeList } from '@/api/taskType'
+import PhotoUpload from '@/components/PhotoUpload.vue'
 
 const router = useRouter()
 
@@ -21,6 +22,7 @@ const form = reactive({
   expectTime: '',
   remark: '',
   contact: '',
+  waybillPhoto: '',
 })
 
 function validateReward(rule, value, callback) {
@@ -104,6 +106,7 @@ async function handleSubmit() {
       expect_time: form.expectTime,
       remark: form.remark.trim() || undefined,
       contact: form.contact.trim(),
+      waybill_photo: form.waybillPhoto || undefined,
     })
     ElMessage.success('发布成功')
     await router.push({ path: '/my', query: { tab: 'published' } })
@@ -213,6 +216,13 @@ onMounted(loadTaskTypes)
             placeholder="取件码、物品说明、特殊要求等"
             maxlength="500"
             show-word-limit
+          />
+        </el-form-item>
+
+        <el-form-item label="快递单照片（选填）" prop="waybillPhoto">
+          <PhotoUpload
+            v-model="form.waybillPhoto"
+            tip="支持 JPG、PNG、GIF、WebP，单张不超过 5MB；点击缩略图可查看大图。"
           />
         </el-form-item>
 

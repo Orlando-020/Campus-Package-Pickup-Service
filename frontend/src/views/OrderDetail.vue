@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
+import PhotoUpload from '@/components/PhotoUpload.vue'
 import ReviewDialog from '@/components/ReviewDialog.vue'
 import { cancelOrder, confirmOrder, deliverOrder, getOrderDetail } from '@/api/order'
 import { getOrderReviews } from '@/api/review'
@@ -20,6 +21,8 @@ const errorText = ref('')
 // 空字符串表示没有操作进行中；否则保存正在执行的操作名称
 const actionLoading = ref('')
 const reviewDialogVisible = ref(false)
+const deliverDialogVisible = ref(false)
+const deliveryPhoto = ref('')
 
 const orderId = computed(() => route.params.id)
 const currentUserId = computed(() => userStore.userInfo?.id)
@@ -146,24 +149,26 @@ async function handleCancel() {
   }
 }
 
-async function handleDeliver() {
+function openDeliverDialog() {
   if (!order.value || actionLoading.value) {
     return
   }
-  try {
-    await ElMessageBox.confirm('确认开始配送该订单吗？', '开始配送', {
-      confirmButtonText: '开始配送',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
-  } catch {
+  deliveryPhoto.value = ''
+  deliverDialogVisible.value = true
+}
+
+async function submitDeliver() {
+  if (!order.value || actionLoading.value) {
     return
   }
-
   actionLoading.value = 'deliver'
   try {
-    await deliverOrder(order.value.id)
+    await deliverOrder(
+      order.value.id,
+      deliveryPhoto.value ? { delivery_photo: deliveryPhoto.value } : {},
+    )
     ElMessage.success('已开始配送')
+    deliverDialogVisible.value = false
     await refreshPage()
   } catch {
     // request.js 已统一提示错误
@@ -259,7 +264,7 @@ watch(
           type="primary"
           :loading="actionLoading === 'deliver'"
           :disabled="Boolean(actionLoading) && actionLoading !== 'deliver'"
-          @click="handleDeliver"
+          @click="openDeliverDialog"
         >
           开始配送
         </el-button>
@@ -307,6 +312,28 @@ watch(
               </el-descriptions-item>
               <el-descriptions-item label="备注" :span="2">
                 {{ order.remark || '无' }}
+              </el-descriptions-item>
+              <el-descriptions-item label="快递单照片" :span="2">
+                <el-image
+                  v-if="order.waybillPhoto"
+                  :src="order.waybillPhoto"
+                  :preview-src-list="[order.waybillPhoto]"
+                  fit="cover"
+                  preview-teleported
+                  class="evidence-image"
+                />
+                <span v-else class="evidence-empty">未上传</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="送达照片" :span="2">
+                <el-image
+                  v-if="order.deliveryPhoto"
+                  :src="order.deliveryPhoto"
+                  :preview-src-list="[order.deliveryPhoto]"
+                  fit="cover"
+                  preview-teleported
+                  class="evidence-image"
+                />
+                <span v-else class="evidence-empty">未上传</span>
               </el-descriptions-item>
               <el-descriptions-item label="下单时间">
                 {{ order.createTime }}
@@ -384,6 +411,35 @@ watch(
         </template>
         <el-empty v-else description="暂无评价" :image-size="72" />
       </el-card>
+
+      <el-dialog
+        v-model="deliverDialogVisible"
+        title="开始配送"
+        width="480px"
+        align-center
+        :close-on-click-modal="false"
+      >
+        <p class="deliver-tip">
+          可上传一张送达照片作为配送凭证（选填），上传后可点击缩略图预览。
+        </p>
+        <PhotoUpload
+          v-model="deliveryPhoto"
+          tip="选填：支持 JPG、PNG、GIF、WebP，单张不超过 5MB。"
+        />
+        <template #footer>
+          <el-button :disabled="actionLoading === 'deliver'" @click="deliverDialogVisible = false">
+            取消
+          </el-button>
+          <el-button
+            type="primary"
+            :loading="actionLoading === 'deliver'"
+            :disabled="Boolean(actionLoading) && actionLoading !== 'deliver'"
+            @click="submitDeliver"
+          >
+            确认开始配送
+          </el-button>
+        </template>
+      </el-dialog>
 
       <ReviewDialog
         v-model="reviewDialogVisible"
@@ -518,6 +574,25 @@ watch(
 .review-meta {
   color: #9ca3af;
   font-size: 12px;
+}
+
+.evidence-image {
+  display: block;
+  width: 120px;
+  height: 90px;
+  border: 1px solid #e5eaf3;
+  border-radius: 8px;
+}
+
+.evidence-empty {
+  color: #9ca3af;
+}
+
+.deliver-tip {
+  margin: 0 0 14px;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 @media (max-width: 768px) {

@@ -35,6 +35,16 @@ public class OrderTask {
     private String contact;
 
     /**
+     * 发单时上传的快递单/取件凭证照片 URL，选填。
+     */
+    private String waybillPhoto;
+
+    /**
+     * 配送时上传的送达照片 URL，选填。
+     */
+    private String deliveryPhoto;
+
+    /**
      * 订单状态，MyBatis 默认按枚举名称与 VARCHAR 列互相转换。
      */
     private OrderStatus status;

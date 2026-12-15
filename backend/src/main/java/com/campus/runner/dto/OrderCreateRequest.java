@@ -50,4 +50,10 @@ public class OrderCreateRequest {
      * 联系方式。
      */
     private String contact;
+
+    /**
+     * 发单时上传的快递单/取件凭证照片 URL，选填。
+     */
+    @JsonAlias("waybill_photo")
+    private String waybillPhoto;
 }

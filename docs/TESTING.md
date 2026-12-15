@@ -6,14 +6,16 @@
 
 | 测试层次 | 范围 | 结果 |
 | --- | --- | --- |
-| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 11 个集成测试通过 |
+| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 15 个集成测试通过 |
 | 原有后端单元测试 | Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML | 28 个测试通过 |
-| 完整后端测试套件 | `mvn test` / `mvn clean package` | **39 个测试通过** |
+| 完整后端测试套件 | `mvn test` / `mvn clean package` | **43 个测试通过** |
 | 真实 MySQL 接口回归 | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷 |
 
 本轮功能回归以真实 MySQL 上的 HTTP 接口测试为主；前端页面未进行浏览器人工点击回归（本轮未新增前端自动化测试）。
 所有测试请求都检查了统一响应结构 `{ "code": 状态码, "message": 信息, "data": 数据 }`；MockMvc 集成测试的
 `expectOk` / `expectError` 辅助方法同时断言 HTTP 状态码、业务 `code`、`message` 和 `data` 字段。
+
+> 2026-12-15 补充：新增图片上传接口后，通过 `UploadIntegrationTest` 覆盖 multipart 上传、静态访问和订单照片回填，并在真实 MySQL 上完成临时 `upload` 目录的实机验证（上传、落盘、URL 访问、发单/配送照片回填）；下方第 3 节手工用例表仍保留上一轮 39 条接口回归记录。
 
 ## 2. 后端 JUnit + MockMvc 集成测试
 
@@ -21,7 +23,7 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `src/test/resources/application-test.yml` | test profile 数据源与 SQL 初始化配置 |
+| `src/test/resources/application-test.yml` | test profile 数据源、SQL 初始化与测试上传目录配置 |
 | `src/test/resources/schema-test.sql` | H2 测试 schema，覆盖 5 张业务表、主键、外键、唯一键和 CHECK 约束 |
 | `src/test/java/com/campus/runner/integration/BaseIntegrationTest.java` | 测试基类：清理测试数据、预置用户与任务类型、登录、统一响应断言和请求辅助方法 |
 
@@ -46,6 +48,10 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `OrderIntegrationTest` | `concurrentGrabOnlyOneRunnerShouldSucceed` | 两个跑腿员并发抢同一订单，只有一个成功、另一个返回 409，订单版本只增加一次 |
 | `OrderIntegrationTest` | `pendingOrderConfirmShouldBeRejected` | PENDING 直接 confirm 被状态机拒绝，订单和轨迹不变 |
 | `OrderIntegrationTest` | `otherUserCannotCancelOrConfirmPublisherOrder` | 非发布者取消 PENDING、确认 DELIVERING 订单均返回 403 |
+| `UploadIntegrationTest` | `uploadImageShouldStoreFileAndReturnAccessibleUrl` | 登录用户上传 PNG，返回 `/uploads/...` URL，文件保存在测试上传目录，静态资源可读取且内容一致 |
+| `UploadIntegrationTest` | `uploadWithoutTokenShouldReturnUnauthorized` | 未携带 token 上传图片返回 401 |
+| `UploadIntegrationTest` | `invalidMultipartShouldReturnBadRequest` | 非图片文件、缺少 `file` 字段均返回 400 统一响应 |
+| `UploadIntegrationTest` | `publishAndDeliverShouldSupportPhotos` | 发单保存 `waybill_photo`、配送保存 `delivery_photo`，订单详情同时回显两个 URL |
 | `ReviewIntegrationTest` | `twoWayReviewShouldMarkOrderReviewedAndUpdateCreditScore` | 双向评价后订单变为 REVIEWED、双方信用分按 score-3 变化、评价只允许参与者在 DONE 状态下提交 |
 
 并发测试使用 `CountDownLatch` 让两个线程同时发起 MockMvc 抢单请求，通过订单表的 `version`
@@ -61,10 +67,10 @@ mvn test
 仅运行新增集成测试：
 
 ```bash
-mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest test
+mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest test
 ```
 
-当前 `mvn clean package` 已运行完整测试套件并全部通过（39/39）。
+当前 `mvn clean package` 已运行完整测试套件并全部通过（43/43）。
 
 ## 3. 功能/手工测试用例表
 

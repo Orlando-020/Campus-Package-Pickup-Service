@@ -45,6 +45,8 @@ CREATE TABLE order_task (
     expect_time DATETIME NOT NULL,
     remark VARCHAR(500),
     contact VARCHAR(50) NOT NULL,
+    waybill_photo VARCHAR(255),
+    delivery_photo VARCHAR(255),
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     version INT NOT NULL DEFAULT 0,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

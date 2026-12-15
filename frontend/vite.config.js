@@ -33,6 +33,11 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
+      // 后端将本地上传目录映射到 /uploads/**；前端通过代理展示已上传的图片
+      '/uploads': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
     },
   },
 })

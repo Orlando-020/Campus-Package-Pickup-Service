@@ -90,6 +90,8 @@ CREATE TABLE `order_task` (
     `expect_time` DATETIME NOT NULL COMMENT '期望完成时间',
     `remark` VARCHAR(500) DEFAULT NULL COMMENT '备注：取件码、物品信息、特殊要求等',
     `contact` VARCHAR(50) NOT NULL COMMENT '联系方式：联系人姓名、手机号或微信号',
+    `waybill_photo` VARCHAR(255) DEFAULT NULL COMMENT '快递单/取件凭证照片 URL，来自图片上传接口',
+    `delivery_photo` VARCHAR(255) DEFAULT NULL COMMENT '送达照片 URL，来自配送时上传的图片',
     `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '订单状态：PENDING-待接单，ACCEPTED-已接单，DELIVERING-配送中，DONE-已完成待评价，REVIEWED-已评价，CANCELLED-已取消',
     `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，接单时通过version条件更新防止并发重复接单',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -108,7 +110,7 @@ CREATE TABLE `order_task` (
     CONSTRAINT `chk_order_task_status` CHECK (`status` IN ('PENDING', 'ACCEPTED', 'DELIVERING', 'DONE', 'REVIEWED', 'CANCELLED')),
     CONSTRAINT `chk_order_task_version` CHECK (`version` >= 0),
     CONSTRAINT `chk_order_task_runner_not_publisher` CHECK (`runner_id` IS NULL OR `runner_id` <> `publisher_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单主表：记录跑腿需求的发布者、接单者、赏金、地址、期望时间与订单状态';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单主表：记录跑腿需求的发布者、接单者、赏金、地址、期望时间、凭证照片与订单状态';
 
 -- ============================================================================
 -- 4. 订单轨迹表 order_track

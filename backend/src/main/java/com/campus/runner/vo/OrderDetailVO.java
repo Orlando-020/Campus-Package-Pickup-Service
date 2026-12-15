@@ -16,5 +16,15 @@ public class OrderDetailVO extends OrderListVO {
 
     private String contact;
 
+    /**
+     * 发单时上传的快递单/取件凭证照片 URL。
+     */
+    private String waybillPhoto;
+
+    /**
+     * 配送时上传的送达照片 URL。
+     */
+    private String deliveryPhoto;
+
     private List<OrderTrackVO> tracks;
 }

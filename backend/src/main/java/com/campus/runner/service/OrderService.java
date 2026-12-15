@@ -44,7 +44,7 @@ public interface OrderService {
     /**
      * 当前接单跑腿员开始配送：ACCEPTED → DELIVERING。
      */
-    OrderDetailVO deliver(Long userId, Long orderId);
+    OrderDetailVO deliver(Long userId, Long orderId, String deliveryPhoto);
 
     /**
      * 分页查询我接的单，可按状态筛选。

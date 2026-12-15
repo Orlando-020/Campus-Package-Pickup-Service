@@ -118,9 +118,9 @@ abstract class BaseIntegrationTest {
     }
 
     /**
-     * 以发布者身份发布一个默认订单：任务类型 1、赏金 15.50、期望时间为明天。
+     * 默认订单请求体：任务类型 1、赏金 15.50、期望时间为明天。
      */
-    protected JsonNode publishDefaultOrder(String publisherToken) throws Exception {
+    protected Map<String, Object> defaultOrderBody() {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("task_type_id", 1);
         request.put("reward", new BigDecimal("15.50"));
@@ -129,7 +129,14 @@ abstract class BaseIntegrationTest {
         request.put("expect_time", futureExpectTime());
         request.put("remark", "取件码 1234");
         request.put("contact", "13800000000");
-        return expectOk(postJson("/api/order", publisherToken, request));
+        return request;
+    }
+
+    /**
+     * 以发布者身份发布一个默认订单：任务类型 1、赏金 15.50、期望时间为明天。
+     */
+    protected JsonNode publishDefaultOrder(String publisherToken) throws Exception {
+        return expectOk(postJson("/api/order", publisherToken, defaultOrderBody()));
     }
 
     protected String futureExpectTime() {

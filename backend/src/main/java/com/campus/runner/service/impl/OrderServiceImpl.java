@@ -58,6 +58,7 @@ public class OrderServiceImpl implements OrderService {
     private static final int MAX_CONTACT_LENGTH = 50;
     private static final int MAX_REMARK_LENGTH = 500;
     private static final int MAX_CANCEL_REASON_LENGTH = 200;
+    private static final int MAX_PHOTO_URL_LENGTH = 255;
     private static final BigDecimal MAX_REWARD = new BigDecimal("99999999.99");
     private static final DateTimeFormatter ORDER_NO_TIME_FORMATTER =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
@@ -111,6 +112,7 @@ public class OrderServiceImpl implements OrderService {
         validateLength(remark, MAX_REMARK_LENGTH, "备注");
         String contact = requireText(request.getContact(), "联系方式不能为空");
         validateLength(contact, MAX_CONTACT_LENGTH, "联系方式");
+        String waybillPhoto = normalizePhotoUrl(request.getWaybillPhoto(), "快递单照片");
 
         OrderTask order = new OrderTask();
         order.setOrderNo(generateOrderNo());
@@ -122,6 +124,7 @@ public class OrderServiceImpl implements OrderService {
         order.setExpectTime(request.getExpectTime());
         order.setRemark(remark);
         order.setContact(contact);
+        order.setWaybillPhoto(waybillPhoto);
         order.setStatus(OrderStatus.PENDING);
         order.setVersion(0);
         orderTaskMapper.insert(order);
@@ -231,7 +234,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public OrderDetailVO deliver(Long userId, Long orderId) {
+    public OrderDetailVO deliver(Long userId, Long orderId, String deliveryPhoto) {
         requireCertifiedRunner(userId);
         OrderTask order = orderTaskMapper.selectByIdForUpdate(orderId);
         if (order == null) {
@@ -245,7 +248,14 @@ public class OrderServiceImpl implements OrderService {
             throw new BizException(ResultCode.CONFLICT, "当前订单状态不允许开始配送");
         }
 
-        updateStatus(orderId, OrderStatus.DELIVERING);
+        String normalizedDeliveryPhoto = normalizePhotoUrl(deliveryPhoto, "送达照片");
+        OrderTask patch = new OrderTask();
+        patch.setId(orderId);
+        patch.setStatus(OrderStatus.DELIVERING);
+        patch.setDeliveryPhoto(normalizedDeliveryPhoto);
+        if (orderTaskMapper.updateById(patch) == 0) {
+            throw new BizException(ResultCode.CONFLICT, "订单状态更新失败，请刷新后重试");
+        }
         orderTrackService.recordTrack(orderId, from, OrderStatus.DELIVERING, "开始配送");
         return buildDetail(getRequiredOrder(orderId));
     }
@@ -390,6 +400,15 @@ public class OrderServiceImpl implements OrderService {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
 
+    /**
+     * 照片地址由图片上传接口返回，可为空；这里只做去空白与长度保护。
+     */
+    private String normalizePhotoUrl(String value, String fieldName) {
+        String normalized = trimToNull(value);
+        validateLength(normalized, MAX_PHOTO_URL_LENGTH, fieldName);
+        return normalized;
+    }
+
     private void validateLength(String value, int maxLength, String fieldName) {
         if (value != null && value.length() > maxLength) {
             throw new BizException(ResultCode.BAD_REQUEST, fieldName + "长度不能超过 " + maxLength + " 个字符");
@@ -411,6 +430,8 @@ public class OrderServiceImpl implements OrderService {
         fillOrderListFields(detail, order, new HashMap<>(), new HashMap<>());
         detail.setRemark(order.getRemark());
         detail.setContact(order.getContact());
+        detail.setWaybillPhoto(order.getWaybillPhoto());
+        detail.setDeliveryPhoto(order.getDeliveryPhoto());
         detail.setTracks(orderTrackMapper.selectByOrderId(order.getId()).stream()
                 .map(OrderTrackVO::from)
                 .toList());

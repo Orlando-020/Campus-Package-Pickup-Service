@@ -7,6 +7,9 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * 全局异常处理器：把业务异常和未预期异常统一转换为 {@link Result}，
@@ -51,6 +54,39 @@ public class GlobalExceptionHandler {
         log.warn("请求方法不支持: {}", exception.getMethod());
         response.setStatus(HttpStatus.METHOD_NOT_ALLOWED.value());
         return Result.fail(ResultCode.METHOD_NOT_ALLOWED);
+    }
+
+    /**
+     * 上传文件超过配置大小时返回 400。
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public Result<Void> handleMaxUploadSize(MaxUploadSizeExceededException exception,
+                                            HttpServletResponse response) {
+        log.warn("上传文件过大: {}", exception.getMessage());
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        return Result.fail(ResultCode.BAD_REQUEST.getCode(), "图片大小不能超过 5MB");
+    }
+
+    /**
+     * multipart 请求中缺少 file 字段时返回 400。
+     */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public Result<Void> handleMissingUploadPart(Exception exception,
+                                                HttpServletResponse response) {
+        log.warn("上传文件字段缺失: {}", exception.getMessage());
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        return Result.fail(ResultCode.BAD_REQUEST.getCode(), "请选择要上传的图片");
+    }
+
+    /**
+     * 非 multipart 请求或 multipart 解析失败时返回 400。
+     */
+    @ExceptionHandler(MultipartException.class)
+    public Result<Void> handleMultipartException(MultipartException exception,
+                                                 HttpServletResponse response) {
+        log.warn("multipart 请求解析失败: {}", exception.getMessage());
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        return Result.fail(ResultCode.BAD_REQUEST.getCode(), "上传请求格式错误，请使用 multipart/form-data");
     }
 
     /**

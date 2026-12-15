@@ -4,6 +4,7 @@ import com.campus.runner.annotation.RequireRole;
 import com.campus.runner.common.PageResult;
 import com.campus.runner.common.Result;
 import com.campus.runner.dto.CancelOrderRequest;
+import com.campus.runner.dto.DeliverOrderRequest;
 import com.campus.runner.dto.OrderCreateRequest;
 import com.campus.runner.interceptor.JwtInterceptor;
 import com.campus.runner.service.OrderService;
@@ -108,13 +109,16 @@ public class OrderController {
     }
 
     /**
-     * 开始配送：仅当前接单跑腿员可将 ACCEPTED 订单变为 DELIVERING。
+     * 开始配送：仅当前接单跑腿员可将 ACCEPTED 订单变为 DELIVERING；
+     * 请求体可选，可携带配送时上传的送达照片 URL。
      */
     @PutMapping("/{id}/deliver")
     @RequireRole({"RUNNER"})
     public Result<OrderDetailVO> deliver(@PathVariable("id") Long id,
-                                         @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId) {
-        return Result.ok(orderService.deliver(userId, id));
+                                         @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+                                         @RequestBody(required = false) DeliverOrderRequest request) {
+        String deliveryPhoto = request == null ? null : request.getDeliveryPhoto();
+        return Result.ok(orderService.deliver(userId, id, deliveryPhoto));
     }
 
     /**

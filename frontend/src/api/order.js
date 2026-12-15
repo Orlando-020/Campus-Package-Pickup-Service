@@ -10,7 +10,7 @@ export function getHallOrders(params) {
 
 /**
  * 发布订单。
- * @param {{ task_type_id: number, reward: number, pickup_addr: string, delivery_addr: string, expect_time: string, remark?: string, contact: string }} data
+ * @param {{ task_type_id: number, reward: number, pickup_addr: string, delivery_addr: string, expect_time: string, remark?: string, contact: string, waybill_photo?: string }} data
  */
 export function publishOrder(data) {
   return request.post('/api/order', data)
@@ -45,10 +45,11 @@ export function grabOrder(id) {
 }
 
 /**
- * 当前接单跑腿员开始配送（ACCEPTED → DELIVERING）。
+ * 当前接单跑腿员开始配送（ACCEPTED → DELIVERING），可携带送达照片 URL。
+ * @param {{ delivery_photo?: string }} data
  */
-export function deliverOrder(id) {
-  return request.put(`/api/order/${id}/deliver`)
+export function deliverOrder(id, data = {}) {
+  return request.put(`/api/order/${id}/deliver`, data)
 }
 
 /**
