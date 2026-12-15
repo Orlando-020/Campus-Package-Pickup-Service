@@ -13,3 +13,8 @@ spring:
 app:
   upload:
     dir: target/test-uploads
+  order:
+    auto-cancel:
+      # 测试中关闭实际调度，测试类改为直接调用 OrderTimeoutService
+      enabled: false
+      grace-minutes: 30

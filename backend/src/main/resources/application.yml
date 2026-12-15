@@ -33,3 +33,11 @@ jwt:
 app:
   upload:
     dir: upload
+  order:
+    auto-cancel:
+      enabled: true
+      # X：超过 expect_time 后的小时/分钟宽限期（这里以分钟为单位）
+      grace-minutes: 30
+      # 调度间隔和首次延迟，单位毫秒
+      fixed-delay-ms: 60000
+      initial-delay-ms: 30000

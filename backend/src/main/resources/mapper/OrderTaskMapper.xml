@@ -96,6 +96,16 @@
         FROM order_task
     </select>
 
+    <!-- 超时订单自动取消候选：仅 PENDING/ACCEPTED，expect_time 早于服务层传入的 deadline -->
+    <select id="selectTimeoutOrderIds" resultType="long">
+        SELECT id
+        FROM order_task
+        WHERE status IN ('PENDING', 'ACCEPTED')
+          AND expect_time &lt; #{deadline}
+        ORDER BY expect_time ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
     <!-- 接单大厅公共条件：仅待接单且不是当前用户自己发布的订单 -->
     <sql id="HallWhere">
         WHERE status = 'PENDING'

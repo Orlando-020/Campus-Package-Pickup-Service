@@ -11,6 +11,7 @@
 - **配送**：接单跑腿员开始配送并可上传送达照片，发布方可实时查看订单时间线、凭证照片和状态；
 - **完成**：配送完成后由发布方确认订单完成（`DONE`）；
 - **评价**：发布方与跑腿员互相评价，系统按评分调整双方信用分；双方均完成评价后订单进入 `REVIEWED` 终态。
+- **超时自动取消**：Spring `@Scheduled` 定时任务扫描超过期望完成时间 + X 仍停留在 `PENDING`/`ACCEPTED` 的订单，自动置为 `CANCELLED` 并追加系统轨迹。
 
 平台采用**三角色 RBAC**：
 
@@ -115,10 +116,14 @@
      ▼
   REVIEWED（已评价，终态）
 
-取消分支（只有以下两种入口）：
+取消分支（人工取消）：
 
   PENDING（待接单）  ── 发布方取消（取消说明可选） ──►  CANCELLED（已取消，终态）
   ACCEPTED（已接单） ── 发布方取消（必须填写取消说明） ──► CANCELLED（已取消，终态）
+
+取消分支（系统自动取消）：
+
+  PENDING（待接单）/ ACCEPTED（已接单） ── 超过 expect_time + X 仍未流转 ──► CANCELLED（已取消，终态）
 ```
 
 状态与动作对应关系如下：
@@ -131,6 +136,7 @@
 | `ACCEPTED` 已接单 | 取消 | `CANCELLED` 已取消 | 发布方，`PUT /api/order/{id}/cancel` | 必须填写 `reason` 取消说明 |
 | `DELIVERING` 配送中 | 确认完成 | `DONE` 已完成待评价 | 发布方，`PUT /api/order/{id}/confirm` | 只有发布方可以确认完成 |
 | `DONE` 已完成待评价 | 双方评价完成 | `REVIEWED` 已评价 | 发布方与接单跑腿员分别提交评价，`POST /api/review` | 双方都提交后自动流转；第一份评价提交时订单仍为 `DONE` |
+| `PENDING` 待接单或 `ACCEPTED` 已接单 | 超时自动取消 | `CANCELLED` 已取消 | 系统定时任务（无 HTTP 接口） | 当前时间超过 `expect_time + X`；系统写轨迹，`operator_id` 为空 |
 | 其他组合 | — | — | — | `canTransfer` 返回 false，业务层抛出 409 冲突 |
 
 设计说明：
@@ -139,6 +145,7 @@
 - `DONE` 与 `REVIEWED` 分开，是为了表达“配送已经完成，但双方评价尚未结束”与“双方评价完成、交易闭环结束”这两个业务阶段；
 - 只有 `PENDING` 订单会出现在任务大厅；只有 `DONE` 订单允许提交评价；状态与操作不符时统一返回 HTTP 409 和明确提示；
 - 抢单使用乐观锁条件更新；取消、开始配送、确认完成、提交评价等需要多重校验的操作使用 `SELECT ... FOR UPDATE` 行锁，并在事务内重新读取订单状态，防止并发状态变更产生脏写；
+- 除发布方手动取消外，后台定时任务会对超过期望完成时间 + X 仍为 `PENDING`/`ACCEPTED` 的订单执行系统自动取消；自动取消同样通过状态机校验并写入轨迹，其 `operator_id` 为空；
 - 每次合法状态变更都会追加一条 `order_track` 记录，状态和轨迹不可分割。
 
 ### 2. 抢单乐观锁防超卖
@@ -378,6 +385,71 @@ curl -X POST http://localhost:8080/api/upload/image \
 }
 ```
 
+### 7. 超时订单自动取消
+
+为避免订单长期停留在 `PENDING` 或 `ACCEPTED` 占用平台资源，系统使用 Spring `@Scheduled` 定时任务扫描超时订单，自动取消并写入系统轨迹。
+
+**触发条件**：订单状态为 `PENDING` 或 `ACCEPTED`，且 `expect_time + X < now`（等价于 `expect_time < now - X`）。X 由 `app.order.auto-cancel.grace-minutes` 配置，默认 30 分钟。
+
+**调度配置**：
+
+```yaml
+app:
+  order:
+    auto-cancel:
+      enabled: true            # 关闭后不启用调度（test profile 置为 false）
+      grace-minutes: 30        # X：期望完成时间后的宽限期，单位分钟
+      fixed-delay-ms: 60000    # 上次执行完成后等待 60 秒再扫描
+      initial-delay-ms: 30000  # 应用启动后 30 秒首次执行
+```
+
+**调度入口**：
+
+```java
+@Scheduled(fixedDelayString = "${app.order.auto-cancel.fixed-delay-ms:60000}",
+        initialDelayString = "${app.order.auto-cancel.initial-delay-ms:30000}")
+public void cancelTimeoutOrders() {
+    int cancelled = orderTimeoutService.cancelExpiredOrders();
+    if (cancelled > 0) {
+        log.info("超时订单自动取消完成，本次取消 {} 单", cancelled);
+    }
+}
+```
+
+**扫描与取消流程**：
+
+1. `OrderTaskMapper.selectTimeoutOrderIds(deadline, 200)` 查询候选订单，按 `expect_time`、`id` 升序，单次最多 200 单；
+2. 对每个候选订单调用 `selectByIdForUpdate` 加行锁，重新检查当前状态是否仍为 `PENDING`/`ACCEPTED`、`expect_time` 是否仍早于截止时间；
+3. 使用 `OrderStatus.canTransfer(from, CANCELLED)` 校验状态流转合法性；
+4. 将订单状态更新为 `CANCELLED`，并调用 `OrderTrackService.recordTrack(...)` 写入系统自动取消轨迹；
+5. 定时任务没有 HTTP 请求上下文，`operator_id` 为 `NULL`，前端时间线显示为“系统”。
+
+候选订单查询 SQL：
+
+```sql
+SELECT id
+FROM order_task
+WHERE status IN ('PENDING', 'ACCEPTED')
+  AND expect_time < #{deadline}
+ORDER BY expect_time ASC, id ASC
+LIMIT #{limit}
+```
+
+自动取消轨迹示例：
+
+- `PENDING`：`超过期望完成时间 30 分钟仍未接单，系统自动取消`
+- `ACCEPTED`：`超过期望完成时间 30 分钟仍未开始配送，系统自动取消`
+
+实现说明：
+
+- `OrderTimeoutCancelJob` 中的 `@Scheduled` 方法只负责调度、异常隔离和日志；实际业务在 `OrderTimeoutServiceImpl.cancelExpiredOrders()` 中，方法使用 `@Transactional(isolation = READ_COMMITTED)`，订单状态更新与轨迹写入处于同一事务；
+- `SchedulingConfig` 通过 `app.order.auto-cancel.enabled` 控制是否注册 `@EnableScheduling`；测试 profile 中该值为 `false`，测试直接调用 `OrderTimeoutService`，避免定时任务干扰测试数据；真实运行时默认开启；
+- 行锁与二次校验避免与抢单、开始配送等并发操作冲突；单次处理上限为 200 单，剩余订单在下一轮调度继续处理；
+- 已取消、配送中、已完成、已评价等非候选状态不会因该任务改变；
+- 自动取消属于后台行为，不新增 HTTP 接口。答辩演示时可将 `initial-delay-ms`、`fixed-delay-ms` 临时调小，或使用较短的 `grace-minutes` 观察执行效果。
+
+**验证方式**：`OrderTimeoutIntegrationTest` 覆盖 `PENDING`/`ACCEPTED` 到期自动取消、写入系统轨迹、`operator_id` 为空、宽限期内不取消、`DELIVERING` 不取消以及重复扫描幂等；此外在真实 MySQL 上以短调度间隔验证了 `@Scheduled` 自动执行。
+
 ## 五、目录结构树
 
 > 以下为关键目录与文件（节选），省略部分重复的 DTO/VO/测试类文件。
@@ -393,7 +465,7 @@ campus-runner/
 │       │   │   ├── annotation/
 │       │   │   │   └── RequireRole.java         # 类/方法级角色权限注解
 │       │   │   ├── common/                      # Result、ResultCode、PageResult、BizException、GlobalExceptionHandler
-│       │   │   ├── config/                      # CORS、Jackson、PasswordEncoder、WebMvc 配置（含 /uploads 静态映射）
+│       │   │   ├── config/                      # CORS、Jackson、PasswordEncoder、WebMvc（含 /uploads 映射）、SchedulingConfig
 │       │   │   ├── controller/                  # 用户/任务类型/订单/评价/图片上传/管理员 Controller
 │       │   │   ├── dto/                         # 请求参数对象
 │       │   │   ├── entity/                      # SysUser、TaskType、OrderTask、OrderTrack、Review
@@ -403,23 +475,25 @@ campus-runner/
 │       │   │   │   └── JwtInterceptor.java      # JWT 解析、用户属性注入、@RequireRole 校验
 │       │   │   ├── mapper/                      # MyBatis Mapper 接口（含 StatsMapper）
 │       │   │   ├── service/
-│       │   │   │   └── impl/                    # 业务实现：状态机、乐观锁、评价、统计、图片上传等
+│       │   │   │   └── impl/                    # 业务实现：状态机、乐观锁、评价、统计、图片上传、超时取消等
+│       │   │   ├── task/
+│       │   │   │   └── OrderTimeoutCancelJob.java # @Scheduled 超时订单自动取消
 │       │   │   ├── util/
 │       │   │   │   └── JwtUtil.java             # JWT 签发与解析
 │       │   │   └── vo/                          # 返回给前端的视图对象（含 UploadVO）
 │       │   └── resources/
-│       │       ├── application.yml              # 数据源、MyBatis、JWT、端口、multipart 与上传目录配置
+│       │       ├── application.yml              # 数据源、MyBatis、JWT、multipart、上传目录、超时自动取消配置
 │       │       └── mapper/                      # 6 个 MyBatis XML（订单、轨迹、评价、用户、类型、统计）
 │       └── test/
 │           ├── java/com/campus/runner/
 │           │   ├── common/                      # Result、PageResult、BizException 等单元测试
 │           │   ├── enums/                       # OrderStatus 状态机单元测试
-│           │   ├── integration/                 # Auth/Order/Review/Upload MockMvc 集成测试
+│           │   ├── integration/                 # Auth/Order/Review/Upload/OrderTimeout MockMvc 集成测试
 │           │   ├── interceptor/                 # JwtInterceptor 测试
 │           │   ├── mapper/                      # Mapper XML 结构检查
 │           │   └── util/                        # JwtUtil 测试
 │           └── resources/
-│               ├── application-test.yml         # test profile（H2 + 测试上传目录）
+│               ├── application-test.yml         # test profile（H2 + 测试上传目录 + 关闭真实调度）
 │               └── schema-test.sql              # H2 测试表结构
 ├── frontend/
 │   ├── package.json / package-lock.json
@@ -523,6 +597,8 @@ mvn spring-boot:run
 
 看到日志 `Started CampusRunnerApplication` 后，后端服务就绪，默认地址为 `http://localhost:8080`。
 
+`application.yml` 中的 `app.order.auto-cancel` 控制超时订单自动取消任务；默认开启、每 60 秒扫描一次，宽限期 X 默认 30 分钟。测试 profile 中该任务关闭，测试类直接调用取消服务验证逻辑。
+
 ### 3. 启动前端
 
 在项目根目录另开一个终端，执行：
@@ -555,7 +631,7 @@ cd frontend
 npm run build
 ```
 
-当前后端完整测试套件共 43 个用例（28 个单元测试 + 15 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双向评价与信用分、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
+当前后端完整测试套件共 46 个用例（28 个单元测试 + 18 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双向评价与信用分、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 八、默认测试账号
 
@@ -624,6 +700,8 @@ npm run build
 | 管理员-统计 | GET | `/api/admin/stats/runner-rank?limit=10` | 跑腿员接单量排行，`limit` 范围为 1～100 | ADMIN |
 
 补充：管理端四个 Controller 都在类级别使用 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能降级自己。图片上传接口返回的 `url` 在订单中保存为相对路径，图片本身由 `/uploads/**` 静态资源映射提供；如需完整地址可直接使用上传响应中的 `fullUrl`。接口权限实现细节和测试覆盖可在 `backend/src/main/java/com/campus/runner/controller/`、`backend/src/main/java/com/campus/runner/controller/UploadController.java`、`backend/src/main/java/com/campus/runner/interceptor/JwtInterceptor.java` 以及 [docs/TESTING.md](docs/TESTING.md) 中查看。
+
+本期新增的超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口；因此上述接口设计清单仍为 28 个，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
 
 ## 十、功能截图占位
 

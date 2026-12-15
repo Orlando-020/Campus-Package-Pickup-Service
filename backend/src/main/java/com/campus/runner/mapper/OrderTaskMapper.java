@@ -47,6 +47,19 @@ public interface OrderTaskMapper {
     long count();
 
     /**
+     * 查询超过截止时间仍未接单/未开始配送的订单 ID。
+     *
+     * <p>截止时间为 {@code now - X}，因此 {@code expect_time < deadline} 等价于
+     * 当前时间已超过 {@code expect_time + X}。
+     *
+     * @param deadline 截止时间
+     * @param limit    单次扫描数量上限
+     * @return 按 expect_time、id 升序排列的订单 ID 列表
+     */
+    List<Long> selectTimeoutOrderIds(@Param("deadline") LocalDateTime deadline,
+                                     @Param("limit") int limit);
+
+    /**
      * 查询接单大厅：仅 PENDING 订单、排除当前用户自己发布的订单，可按任务类型筛选。
      *
      * @param taskTypeId        任务类型 ID，可为 null
