@@ -1,15 +1,15 @@
 # 校园跑腿代取平台测试说明
 
-> 测试日期：2026-12-15。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT、Knife4j 5.0.0 + springdoc 2.10.2。
+> 测试日期：2026-12-15（历史接口回归）；最近更新：2026-12-20（双方确认送达、仅发布方评价、信誉分 0～100 且低于 60 暂停接单，全量自动化回归 53/53 通过）。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT、Knife4j 5.0.0 + springdoc 2.10.2。
 
 ## 1. 测试范围与结果摘要
 
 | 测试层次 | 范围 | 结果 |
 | --- | --- | --- |
-| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 22 个集成测试通过 |
+| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 25 个集成测试通过 |
 | 原有后端单元测试 | Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML | 28 个测试通过 |
-| 完整后端测试套件 | `mvn test` / `mvn clean package` | **50 个测试通过** |
-| 真实 MySQL 接口回归 | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷 |
+| 完整后端测试套件 | `mvn test` / `mvn clean package` | **53 个测试通过** |
+| 真实 MySQL 接口回归（2026-12-15 历史轮次） | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷（旧规则记录） |
 
 本轮功能回归以真实 MySQL 上的 HTTP 接口测试为主；前端页面未进行浏览器人工点击回归（本轮未新增前端自动化测试）。
 所有测试请求都检查了统一响应结构 `{ "code": 状态码, "message": 信息, "data": 数据 }`；MockMvc 集成测试的
@@ -19,9 +19,11 @@
 >
 > 2026-12-15 补充：新增超时订单自动取消功能后，`OrderTimeoutIntegrationTest` 覆盖到期取消、轨迹写入、宽限期内不取消和非目标状态保护，并在真实 MySQL 上通过短间隔 `@Scheduled` 调度实机验证自动取消与系统轨迹。
 >
-> 2026-12-15 补充：新增信用分规则后，`CreditScoreIntegrationTest` 覆盖取消/超时扣分与大厅 `publisherCreditScore`；真实 MySQL 实机验证还确认了取消 ACCEPTED、取消 PENDING、超时自动取消后的信用分变化及大厅展示同步更新。
+> 2026-12-15 补充：新增信誉分规则后，`CreditScoreIntegrationTest` 覆盖取消/超时扣分与大厅 `publisherCreditScore`；真实 MySQL 实机验证还确认了取消 ACCEPTED、取消 PENDING、超时自动取消后的信誉分变化及大厅展示同步更新。
 >
 > 2026-12-15 补充：集成 Knife4j 5.0.0 + springdoc 2.10.2 后，`OpenApiIntegrationTest` 校验 OpenAPI 3.1 文档中的 28 个业务接口、接口注解、JWT Bearer 安全方案、统一 `Result{code,message,data}` 模型、上传文件字段以及 Knife4j/Swagger UI 文档页在未登录时可访问。
+>
+> 2026-12-20 补充：按新规则更新自动化回归——送达需发布方确认收货且跑腿员确认送达，评价仅由发布方对跑腿员发起，信誉分限制在 0～100，跑腿员低于 60 分停止抢单。`ReviewIntegrationTest` 覆盖单向评价、`DONE → REVIEWED`、信誉分上限和跑腿员评价被拒；`OrderIntegrationTest` 新增双确认送达用例；`CreditScoreIntegrationTest` 新增 59 分不能抢单、60 分可抢单用例。完整 `mvn test` 53/53 通过。第 3 节保留 2026-12-15 的历史手工回归表；涉及确认、评价和信誉分的旧规则不再适用于当前版本，相关新行为以第 2 节和 README 为准。
 
 ## 2. 后端 JUnit + MockMvc 集成测试
 
@@ -56,7 +58,8 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `OrderIntegrationTest` | `publishHallGrabShouldCompleteNormalFlow` | 发单 → 大厅可见（不含联系方式/备注）→ 抢单成功，轨迹和乐观锁版本正确 |
 | `OrderIntegrationTest` | `concurrentGrabOnlyOneRunnerShouldSucceed` | 两个跑腿员并发抢同一订单，只有一个成功、另一个返回 409，订单版本只增加一次 |
 | `OrderIntegrationTest` | `pendingOrderConfirmShouldBeRejected` | PENDING 直接 confirm 被状态机拒绝，订单和轨迹不变 |
-| `OrderIntegrationTest` | `otherUserCannotCancelOrConfirmPublisherOrder` | 非发布者取消 PENDING、确认 DELIVERING 订单均返回 403 |
+| `OrderIntegrationTest` | `deliveringOrderShouldRequireBothPartiesConfirmation` | 发布方确认收货、跑腿员确认送达均调用 confirm；单方确认保持 DELIVERING，双方都确认后变为 DONE；反向确认顺序也通过，重复确认返回 409 |
+| `OrderIntegrationTest` | `otherUserCannotCancelOrConfirmPublisherOrder` | 非发布者取消 PENDING、非参与者确认 DELIVERING 均返回 403 |
 | `UploadIntegrationTest` | `uploadImageShouldStoreFileAndReturnAccessibleUrl` | 登录用户上传 PNG，返回 `/uploads/...` URL，文件保存在测试上传目录，静态资源可读取且内容一致 |
 | `UploadIntegrationTest` | `uploadWithoutTokenShouldReturnUnauthorized` | 未携带 token 上传图片返回 401 |
 | `UploadIntegrationTest` | `invalidMultipartShouldReturnBadRequest` | 非图片文件、缺少 `file` 字段均返回 400 统一响应 |
@@ -66,7 +69,9 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `OrderTimeoutIntegrationTest` | `deliveringOrderShouldNotBeAutoCancelled` | DELIVERING 等非 PENDING/ACCEPTED 状态不会被自动取消 |
 | `CreditScoreIntegrationTest` | `manualCancelShouldDeductCreditAndHallShouldExposePublisherCreditScore` | 发布方取消 ACCEPTED 扣 2 分、取消 PENDING 扣 1 分，接单跑腿员不因发布方取消被扣分；大厅返回更新后的 `publisherCreditScore` |
 | `CreditScoreIntegrationTest` | `timeoutAutoCancelShouldDeductPublisherAndRunnerCredit` | PENDING 超时发布方扣 2 分；ACCEPTED 超时发布方再扣 2 分、接单跑腿员扣 5 分；重复扫描不重复扣分 |
-| `ReviewIntegrationTest` | `twoWayReviewShouldMarkOrderReviewedAndUpdateCreditScore` | 双向评价后订单变为 REVIEWED、双方信用分按 score-3 变化、评价只允许参与者在 DONE 状态下提交 |
+| `CreditScoreIntegrationTest` | `runnerBelowSixtyShouldNotGrabOrders` | 跑腿员信誉分为 59 时抢单返回 403 且订单保持 PENDING；达到 60 分可正常抢单 |
+| `ReviewIntegrationTest` | `publisherReviewShouldMarkOrderReviewedAndCapCreditAt100` | 发布方提交 5 星评价后订单进入 REVIEWED；5 星 +2 受 100 分上限约束（100→100）；发布方信誉分不变；写入“发布方评价完成”轨迹；评价列表仅一条 |
+| `ReviewIntegrationTest` | `runnerCannotReviewPublisherAndGoodReviewShouldRaiseRunnerCredit` | 跑腿员尝试评价发布方返回 403；该调用不改订单和信誉分；发布方 5 星评价使信誉分 98→100（+2）；发布方信誉分不变 |
 | `OpenApiIntegrationTest` | `openApiShouldDocumentAllApisWithMetadataAndJwtSecurity` | `/v3/api-docs` 返回 OpenAPI 3.1；28 个业务接口的 `operationId`、summary、description、tag 完整；受保护接口标注 BearerAuth、注册登录为公开；统一响应 schema 含 code/message/data；上传接口 file 为 binary；内部 `@RequestAttribute` 不出现在参数中 |
 | `OpenApiIntegrationTest` | `documentationUisShouldBeAccessibleWithoutToken` | 未携带 token 时 `/doc.html`（Knife4j）、`/swagger-ui/index.html`（Swagger UI）和 `/v3/api-docs/swagger-config` 均可访问；Knife4j 页面引用的 WebJar 静态资源可读取 |
 
@@ -86,9 +91,11 @@ mvn test
 mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest,CreditScoreIntegrationTest,OpenApiIntegrationTest test
 ```
 
-当前 `mvn clean package` 已运行完整测试套件并全部通过（50/50）。
+当前 `mvn test` 已运行完整测试套件并全部通过（53/53）。
 
-## 3. 功能/手工测试用例表
+## 3. 功能/手工测试用例表（2026-12-15 历史接口回归）
+
+> 说明：本节是 2026-12-15 的历史真实 MySQL 接口回归记录，保留作追溯。2026-12-20 起送达确认、评价和信誉分规则已变更（双方确认送达、仅发布方评价跑腿员、信誉分 0～100 且低于 60 停止接单），表中涉及这些规则的旧断言不再代表当前版本行为；当前行为以第 2 节自动化测试和 README 为准。
 
 ### 3.1 执行说明
 
@@ -111,7 +118,7 @@ mvn -Dtest=AuthIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,Upload
 | TC-NORM-05 | 抢单 | 订单 1 仍为 PENDING；runner01 已登录 | PUT `/api/order/1/grab` | HTTP 200；status=ACCEPTED；runnerId=runner01；version=1 | 抢单成功，status=ACCEPTED，runnerId=3，version=1 | 是 |
 | TC-NORM-06 | 开始配送 | 订单 1 已被 runner01 接单 | PUT `/api/order/1/deliver` | HTTP 200；status=DELIVERING | 返回 200，status=DELIVERING | 是 |
 | TC-NORM-07 | 确认完成 | 订单 1 为 DELIVERING；发布方 student 已登录 | PUT `/api/order/1/confirm` | HTTP 200；status=DONE | 返回 200，status=DONE | 是 |
-| TC-NORM-08 | 双向评价 | 订单 1 已 DONE；student 与 runner01 初始信用分均为 100 | student 提交 score=5 评价；runner01 提交 score=1 评价；读取双方用户信息和订单详情 | 两条评价角色分别为 USER_TO_RUNNER/RUNNER_TO_USER；runner01 信用分 102、student 信用分 98；订单最终 REVIEWED | 发布方 5 星（runner01 100→102），接单方 1 星（student 100→98）；订单最终 status=REVIEWED | 是 |
+| TC-NORM-08 | 双向评价 | 订单 1 已 DONE；student 与 runner01 初始信誉分均为 100 | student 提交 score=5 评价；runner01 提交 score=1 评价；读取双方用户信息和订单详情 | 两条评价角色分别为 USER_TO_RUNNER/RUNNER_TO_USER；runner01 信誉分 102、student 信誉分 98；订单最终 REVIEWED | 发布方 5 星（runner01 100→102），接单方 1 星（student 100→98）；订单最终 status=REVIEWED | 是 |
 | TC-NORM-09 | 取消 PENDING 订单 | student 已登录；新建 PENDING 订单 | PUT 该订单 `/cancel`，不传 reason | HTTP 200；status=CANCELLED | PENDING 订单取消成功，无 reason 可提交，status=CANCELLED | 是 |
 | TC-NORM-10 | 取消 ACCEPTED 订单 | student 发布订单；runner01 已抢单 | PUT 该订单 `/cancel`，请求体 `{"reason":"临时有事"}` | HTTP 200；status=CANCELLED；轨迹包含取消原因 | ACCEPTED 订单带 reason 取消成功，status=CANCELLED，轨迹包含“临时有事” | 是 |
 | TC-NORM-11 | 跑腿员审核 | manual_applicant 已注册并提交认证申请；admin 已登录 | 管理员查询待审核列表；PUT `/api/admin/runner/{id}/cert`，pass=true | 待审核列表包含申请人；审核后 role=RUNNER、certStatus=2 | 待审核列表包含 applicant=true；审核通过后 role=RUNNER、certStatus=2 | 是 |

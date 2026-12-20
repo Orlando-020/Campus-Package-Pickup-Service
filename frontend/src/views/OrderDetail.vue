@@ -55,11 +55,18 @@ const canDeliver = computed(
     isCertifiedRunner.value &&
     order.value?.status === 'ACCEPTED',
 )
-const canConfirm = computed(
-  () =>
-    isPublisher.value &&
-    isPublisherRole.value &&
-    order.value?.status === 'DELIVERING',
+const canConfirm = computed(() => {
+  if (order.value?.status !== 'DELIVERING') {
+    return false
+  }
+  if (isPublisher.value && isPublisherRole.value) {
+    return !order.value.publisherConfirmTime
+  }
+  return isAssignedRunner.value && !order.value.runnerConfirmTime
+})
+const confirmButtonLabel = computed(() => (isPublisher.value ? '确认收货' : '确认送达'))
+const showConfirmations = computed(() =>
+  ['DELIVERING', 'DONE', 'REVIEWED'].includes(order.value?.status),
 )
 const myReview = computed(() =>
   reviews.value.find((review) => review.reviewerId === currentUserId.value),
@@ -67,7 +74,8 @@ const myReview = computed(() =>
 const canReview = computed(
   () =>
     order.value?.status === 'DONE' &&
-    (isPublisher.value || isAssignedRunner.value) &&
+    isPublisher.value &&
+    isPublisherRole.value &&
     !myReview.value,
 )
 const hasActions = computed(
@@ -181,9 +189,14 @@ async function handleConfirm() {
   if (!order.value || actionLoading.value) {
     return
   }
+  const isPublisherAction = isPublisher.value
+  const actionLabel = isPublisherAction ? '确认收货' : '确认送达'
+  const tip = isPublisherAction
+    ? '确认已经收到货物吗？发布方确认收货且跑腿员确认送达后，订单才会完成。'
+    : '确认货物已经送达发布方吗？跑腿员确认送达且发布方确认收货后，订单才会完成。'
   try {
-    await ElMessageBox.confirm('确认该订单已经完成配送吗？确认后订单将进入待评价状态。', '确认完成', {
-      confirmButtonText: '确认完成',
+    await ElMessageBox.confirm(tip, actionLabel, {
+      confirmButtonText: actionLabel,
       cancelButtonText: '取消',
       type: 'warning',
     })
@@ -193,8 +206,14 @@ async function handleConfirm() {
 
   actionLoading.value = 'confirm'
   try {
-    await confirmOrder(order.value.id)
-    ElMessage.success('订单已完成')
+    const res = await confirmOrder(order.value.id)
+    if (res?.data?.status === 'DONE') {
+      ElMessage.success('双方已确认，订单完成')
+    } else {
+      ElMessage.success(
+        isPublisherAction ? '已确认收货，等待跑腿员确认送达' : '已确认送达，等待发布方确认收货',
+      )
+    }
     await refreshPage()
   } catch {
     // request.js 已统一提示错误
@@ -275,7 +294,7 @@ watch(
           :disabled="Boolean(actionLoading) && actionLoading !== 'confirm'"
           @click="handleConfirm"
         >
-          确认完成
+          {{ confirmButtonLabel }}
         </el-button>
         <el-button v-if="canReview" type="success" @click="reviewDialogVisible = true">
           去评价
@@ -334,6 +353,16 @@ watch(
                   class="evidence-image"
                 />
                 <span v-else class="evidence-empty">未上传</span>
+              </el-descriptions-item>
+              <el-descriptions-item v-if="showConfirmations" label="送达确认" :span="2">
+                <div class="confirm-status">
+                  <el-tag :type="order.publisherConfirmTime ? 'success' : 'info'" effect="plain">
+                    发布方：{{ order.publisherConfirmTime ? `已确认收货（${order.publisherConfirmTime}）` : '待确认收货' }}
+                  </el-tag>
+                  <el-tag :type="order.runnerConfirmTime ? 'success' : 'info'" effect="plain">
+                    跑腿员：{{ order.runnerConfirmTime ? `已确认送达（${order.runnerConfirmTime}）` : '待确认送达' }}
+                  </el-tag>
+                </div>
               </el-descriptions-item>
               <el-descriptions-item label="下单时间">
                 {{ order.createTime }}
@@ -586,6 +615,12 @@ watch(
 
 .evidence-empty {
   color: #9ca3af;
+}
+
+.confirm-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .deliver-tip {

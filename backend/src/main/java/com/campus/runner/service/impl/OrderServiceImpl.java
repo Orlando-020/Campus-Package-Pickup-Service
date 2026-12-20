@@ -38,8 +38,10 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>写操作均在事务中完成，并遵守以下约束：
  * <ul>
- *     <li>接单大厅对所有登录用户开放，但列表排除自己发布的订单；抢单、开始配送仅限已认证跑腿员；</li>
- *     <li>发布、取消、确认只能由发布方操作；开始配送只能由当前接单跑腿员操作；</li>
+ *     <li>接单大厅对所有登录用户开放，但列表排除自己发布的订单；抢单、开始配送仅限已认证跑腿员，
+ *         抢单还要求信誉分不低于 60；</li>
+ *     <li>发布、取消只能由发布方操作；开始配送只能由当前接单跑腿员操作；发布方确认收货且跑腿员确认送达，
+ *         双方都确认后订单才从 DELIVERING 进入 DONE；</li>
  *     <li>抢单使用 {@link OrderTaskMapper#updateForGrab(Long, Long, Integer)} 乐观锁；</li>
  *     <li>状态变更前通过 {@link OrderStatus#canTransfer(OrderStatus, OrderStatus)} 校验，
  *         变更后必须通过 {@link OrderTrackService#recordTrack(Long, OrderStatus, OrderStatus, String)} 写入轨迹。</li>
@@ -184,21 +186,50 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderDetailVO confirm(Long userId, Long orderId) {
-        requirePublisher(userId);
+        requireActiveUser(userId);
         OrderTask order = orderTaskMapper.selectByIdForUpdate(orderId);
         if (order == null) {
             throw new BizException(ResultCode.NOT_FOUND, "订单不存在");
         }
-        if (!userId.equals(order.getPublisherId())) {
-            throw new BizException(ResultCode.FORBIDDEN, "只能由发布者确认完成");
+        boolean publisher = userId.equals(order.getPublisherId());
+        boolean runner = order.getRunnerId() != null && userId.equals(order.getRunnerId());
+        if (!publisher && !runner) {
+            throw new BizException(ResultCode.FORBIDDEN, "只有订单发布方或接单跑腿员可以确认");
         }
         OrderStatus from = order.getStatus();
         if (!OrderStatus.canTransfer(from, OrderStatus.DONE)) {
             throw new BizException(ResultCode.CONFLICT, "当前订单状态不允许确认完成");
         }
 
-        updateStatus(orderId, OrderStatus.DONE);
-        orderTrackService.recordTrack(orderId, from, OrderStatus.DONE, "确认完成");
+        boolean publisherConfirmed = order.getPublisherConfirmTime() != null;
+        boolean runnerConfirmed = order.getRunnerConfirmTime() != null;
+        if (publisher && publisherConfirmed) {
+            throw new BizException(ResultCode.CONFLICT, "您已确认收货，请等待跑腿员确认送达");
+        }
+        if (runner && runnerConfirmed) {
+            throw new BizException(ResultCode.CONFLICT, "您已确认送达，请等待发布方确认收货");
+        }
+
+        OrderTask patch = new OrderTask();
+        patch.setId(orderId);
+        LocalDateTime now = LocalDateTime.now();
+        if (publisher) {
+            patch.setPublisherConfirmTime(now);
+            publisherConfirmed = true;
+        } else {
+            patch.setRunnerConfirmTime(now);
+            runnerConfirmed = true;
+        }
+        boolean bothConfirmed = publisherConfirmed && runnerConfirmed;
+        if (bothConfirmed) {
+            patch.setStatus(OrderStatus.DONE);
+        }
+        if (orderTaskMapper.updateById(patch) == 0) {
+            throw new BizException(ResultCode.CONFLICT, "订单状态更新失败，请刷新后重试");
+        }
+        if (bothConfirmed) {
+            orderTrackService.recordTrack(orderId, from, OrderStatus.DONE, "双方确认完成");
+        }
         return buildDetail(getRequiredOrder(orderId));
     }
 
@@ -220,7 +251,10 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderDetailVO grab(Long userId, Long orderId) {
-        requireCertifiedRunner(userId);
+        SysUser runner = requireCertifiedRunner(userId);
+        if (!creditScoreService.canAcceptOrders(runner.getCreditScore())) {
+            throw new BizException(ResultCode.FORBIDDEN, "信誉分低于 60，已暂停接单");
+        }
         OrderTask order = getRequiredOrder(orderId);
         if (userId.equals(order.getPublisherId())) {
             throw new BizException(ResultCode.CONFLICT, "不能抢自己发布的订单");
@@ -435,6 +469,8 @@ public class OrderServiceImpl implements OrderService {
         detail.setContact(order.getContact());
         detail.setWaybillPhoto(order.getWaybillPhoto());
         detail.setDeliveryPhoto(order.getDeliveryPhoto());
+        detail.setPublisherConfirmTime(order.getPublisherConfirmTime());
+        detail.setRunnerConfirmTime(order.getRunnerConfirmTime());
         detail.setTracks(orderTrackMapper.selectByOrderId(order.getId()).stream()
                 .map(OrderTrackVO::from)
                 .toList());

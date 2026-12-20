@@ -28,6 +28,11 @@ const isCertifiedRunner = computed(
     userStore.userInfo?.status === 1,
 )
 
+const isLowCredit = computed(
+  () => userStore.role === 'RUNNER' && Number(userStore.userInfo?.creditScore ?? 100) < 60,
+)
+const canGrab = computed(() => isCertifiedRunner.value && !isLowCredit.value)
+
 const canApplyRunner = computed(
   () => userStore.role === 'USER' && [0, 3].includes(userStore.userInfo?.certStatus),
 )
@@ -117,6 +122,9 @@ function creditTone(score) {
 }
 
 function getGrabTip() {
+  if (isLowCredit.value) {
+    return '信誉分低于 60，已暂停接单'
+  }
   if (isPendingCertification.value) {
     return '跑腿员认证审核中，请耐心等待管理员审核'
   }
@@ -127,7 +135,7 @@ function getGrabTip() {
 }
 
 async function handleGrab(order) {
-  if (!isCertifiedRunner.value) {
+  if (!canGrab.value) {
     ElMessage.warning(getGrabTip())
     return
   }
@@ -163,6 +171,8 @@ async function handleApplyRunner() {
 }
 
 onMounted(async () => {
+  // 信誉分可能因评价或超时扣分变化，进入大厅时刷新当前用户信息，避免展示过期状态
+  await userStore.getUserInfo().catch(() => {})
   try {
     await loadTaskTypes()
   } catch {
@@ -206,6 +216,15 @@ onMounted(async () => {
         审核中
       </el-tag>
     </div>
+
+    <el-alert
+      v-if="isLowCredit"
+      class="credit-banner"
+      type="error"
+      :closable="false"
+      show-icon
+      :title="`信誉分低于 60 分（当前 ${userStore.userInfo?.creditScore ?? '—'} 分），已暂停接单`"
+    />
 
     <el-tabs v-model="activeType" class="type-tabs" @tab-change="handleTypeChange">
       <el-tab-pane label="全部" name="all" />
@@ -268,7 +287,7 @@ onMounted(async () => {
             </span>
             <span>
               <el-icon><Star /></el-icon>
-              发布者信用分：
+              发布者信誉分：
               <strong class="credit-score" :class="creditTone(order.publisherCreditScore)">
                 {{ order.publisherCreditScore ?? '—' }}
               </strong>
@@ -280,7 +299,7 @@ onMounted(async () => {
             <el-button
               type="primary"
               :loading="grabbingId === order.id"
-              :disabled="grabbingId !== null && grabbingId !== order.id"
+              :disabled="isLowCredit || (grabbingId !== null && grabbingId !== order.id)"
               @click="handleGrab(order)"
             >
               抢单
@@ -358,6 +377,10 @@ onMounted(async () => {
   gap: 8px;
   min-width: 0;
   line-height: 1.6;
+}
+
+.credit-banner {
+  margin-bottom: 16px;
 }
 
 .type-tabs {

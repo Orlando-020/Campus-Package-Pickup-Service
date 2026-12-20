@@ -38,7 +38,7 @@ public interface SysUserMapper {
     int updateById(SysUser user);
 
     /**
-     * 原子增减用户信用分，最低保持为 0；delta 为 score - 3。
+     * 原子增减用户信誉分，结果限制在 0～100；delta 为 score - 3。
      */
     int addCreditScore(@Param("id") Long id, @Param("delta") int delta);
 

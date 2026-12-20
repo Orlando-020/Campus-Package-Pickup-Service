@@ -21,23 +21,24 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 订单评价接口，统一前缀 /api/review。
+ * 订单评价接口，统一前缀 /api/review。当前仅支持发布方评价接单跑腿员。
  */
 @RestController
 @RequestMapping("/api/review")
 @RequiredArgsConstructor
-@Tag(name = "评价", description = "订单双向评价")
+@Tag(name = "评价", description = "订单评价：仅发布方评价接单跑腿员")
 @SecurityRequirement(name = "BearerAuth")
 public class ReviewController {
 
     private final ReviewService reviewService;
 
     /**
-     * 提交评价：DONE 状态下由发布方评跑腿员或接单方评发布者，每方每单一次。
+     * 提交评价：仅订单发布方可在 DONE 状态下评价接单跑腿员，每单一次。
      */
-    @Operation(operationId = "createReview", summary = "提交评价",
-            description = "订单为 DONE 时，订单参与方提交 1～5 星评价；每方每单只能评价一次。"
-                    + "评分 5 星 +2、4 星 +1、3 星 0、2 星 -1、1 星 -2，双方均评价后订单进入 REVIEWED。")
+    @Operation(operationId = "createReview", summary = "发布方评价跑腿员",
+            description = "仅订单发布方可在订单为 DONE 时提交 1～5 星评价，每单一次；"
+                    + "评分 5 星 +2、4 星 +1、3 星 0、2 星 -1、1 星 -2（信誉分 0～100 封顶保底）；"
+                    + "提交后订单进入 REVIEWED。跑腿员不能给发布方打分，发布方信誉分不因评价变化。")
     @PostMapping({"", "/"})
     public Result<ReviewVO> create(@Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
                 @RequestBody ReviewCreateRequest request) {
@@ -45,10 +46,10 @@ public class ReviewController {
     }
 
     /**
-     * 查看某订单的双向评价。
+     * 查看某订单的评价。
      */
     @Operation(operationId = "listOrderReviews", summary = "查询订单评价",
-            description = "查询某订单已经提交的双向评价列表。")
+            description = "查询某订单已经提交的评价列表（当前业务为发布方评价跑腿员）。")
     @GetMapping("/order/{id}")
     public Result<List<ReviewVO>> listByOrder(
             @Parameter(description = "订单 ID", required = true, example = "1")

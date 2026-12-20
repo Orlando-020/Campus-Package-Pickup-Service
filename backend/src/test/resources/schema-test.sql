@@ -20,7 +20,7 @@ CREATE TABLE sys_user (
     CONSTRAINT uk_sys_user_username UNIQUE (username),
     CONSTRAINT chk_sys_user_role CHECK (role IN ('USER', 'RUNNER', 'ADMIN')),
     CONSTRAINT chk_sys_user_cert_status CHECK (cert_status IN (0, 1, 2, 3)),
-    CONSTRAINT chk_sys_user_credit_score CHECK (credit_score >= 0),
+    CONSTRAINT chk_sys_user_credit_score CHECK (credit_score BETWEEN 0 AND 100),
     CONSTRAINT chk_sys_user_status CHECK (status IN (0, 1))
 );
 
@@ -47,6 +47,8 @@ CREATE TABLE order_task (
     contact VARCHAR(50) NOT NULL,
     waybill_photo VARCHAR(255),
     delivery_photo VARCHAR(255),
+    publisher_confirm_time DATETIME,
+    runner_confirm_time DATETIME,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     version INT NOT NULL DEFAULT 0,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -89,6 +91,6 @@ CREATE TABLE review (
     CONSTRAINT fk_review_reviewer FOREIGN KEY (reviewer_id) REFERENCES sys_user (id),
     CONSTRAINT fk_review_reviewee FOREIGN KEY (reviewee_id) REFERENCES sys_user (id),
     CONSTRAINT chk_review_score CHECK (score BETWEEN 1 AND 5),
-    CONSTRAINT chk_review_role_type CHECK (role_type IN ('USER_TO_RUNNER', 'RUNNER_TO_USER')),
+    CONSTRAINT chk_review_role_type CHECK (role_type = 'USER_TO_RUNNER'),
     CONSTRAINT chk_review_not_self CHECK (reviewer_id <> reviewee_id)
 );

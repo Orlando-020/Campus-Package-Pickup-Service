@@ -5,10 +5,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 /**
- * 提交评价请求。兼容 order_id 与 orderId 两种字段名。
+ * 发布方评价跑腿员请求。兼容 order_id 与 orderId 两种字段名。
  */
 @Data
-@Schema(description = "提交评价请求；兼容 order_id 与 orderId 两种字段名")
+@Schema(description = "发布方评价接单跑腿员的请求；兼容 order_id 与 orderId 两种字段名")
 public class ReviewCreateRequest {
 
     /**

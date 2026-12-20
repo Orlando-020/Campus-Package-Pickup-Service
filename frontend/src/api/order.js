@@ -31,7 +31,7 @@ export function cancelOrder(id, data = {}) {
 }
 
 /**
- * 发布方确认完成（DELIVERING → DONE）。
+ * 确认送达/收货：发布方或接单跑腿员各自确认；双方都确认后 DELIVERING → DONE。
  */
 export function confirmOrder(id) {
   return request.put(`/api/order/${id}/confirm`)

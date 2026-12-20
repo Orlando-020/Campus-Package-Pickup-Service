@@ -26,7 +26,7 @@ public interface OrderService {
     OrderDetailVO cancel(Long userId, Long orderId, String reason);
 
     /**
-     * 发布方确认完成：DELIVERING → DONE。
+     * 确认送达/收货：发布方或接单跑腿员各自确认一次；双方都确认后 DELIVERING → DONE。
      */
     OrderDetailVO confirm(Long userId, Long orderId);
 
@@ -37,7 +37,7 @@ public interface OrderService {
                                  int pageNum, int pageSize);
 
     /**
-     * 已认证跑腿员抢单：PENDING → ACCEPTED（乐观锁）。
+     * 已认证且信誉分不低于 60 的跑腿员抢单：PENDING → ACCEPTED（乐观锁）。
      */
     OrderDetailVO grab(Long userId, Long orderId);
 

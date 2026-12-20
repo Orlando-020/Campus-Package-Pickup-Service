@@ -70,7 +70,7 @@ request.interceptors.response.use(
         window.location.replace('/login')
       }
     } else if (status === 403) {
-      ElMessage.error('无权限执行该操作')
+      ElMessage.error(data?.message || '无权限执行该操作')
     } else {
       ElMessage.error(message)
     }

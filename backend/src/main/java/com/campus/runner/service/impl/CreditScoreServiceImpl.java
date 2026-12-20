@@ -7,8 +7,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 信用分规则实现。所有分数变化都通过 SysUserMapper.addCreditScore 原子更新，
- * SQL 中使用 GREATEST(0, ...) 保证信用分最低为 0。
+ * 信誉分规则实现。所有分数变化都通过 SysUserMapper.addCreditScore 原子更新，
+ * SQL 中使用 LEAST(100, GREATEST(0, ...)) 保证信誉分在 0～100 之间。
  */
 @Service
 @RequiredArgsConstructor
@@ -21,6 +21,11 @@ public class CreditScoreServiceImpl implements CreditScoreService {
     private static final int TIMEOUT_ACCEPTED_RUNNER_PENALTY = 5;
 
     private final SysUserMapper sysUserMapper;
+
+    @Override
+    public boolean canAcceptOrders(Integer creditScore) {
+        return creditScore != null && creditScore >= MIN_ACCEPT_CREDIT_SCORE;
+    }
 
     @Override
     public void applyReviewCredit(Long userId, int score) {
@@ -62,7 +67,7 @@ public class CreditScoreServiceImpl implements CreditScoreService {
     }
 
     /**
-     * 原子增减信用分；0 分变化和空用户不写库。
+     * 原子增减信誉分；0 分变化和空用户不写库。
      */
     private void adjustCredit(Long userId, int delta) {
         if (userId == null || delta == 0) {

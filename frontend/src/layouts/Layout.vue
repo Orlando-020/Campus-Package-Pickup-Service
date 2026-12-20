@@ -171,7 +171,7 @@ function handleCommand(command) {
         <el-descriptions-item label="跑腿员认证">
           {{ certStatusText }}
         </el-descriptions-item>
-        <el-descriptions-item label="信用分">
+        <el-descriptions-item label="信誉分">
           {{ userStore.userInfo?.creditScore ?? '—' }}
         </el-descriptions-item>
         <el-descriptions-item label="账号状态">

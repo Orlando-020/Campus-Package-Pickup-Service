@@ -37,8 +37,8 @@ public class ReviewVO {
     @Schema(description = "评价内容", example = "配送很快")
     private String content;
 
-    @Schema(description = "评价方向：USER_TO_RUNNER 或 RUNNER_TO_USER",
-            allowableValues = {"USER_TO_RUNNER", "RUNNER_TO_USER"}, example = "USER_TO_RUNNER")
+    @Schema(description = "评价方向：当前仅支持 USER_TO_RUNNER（发布方评价跑腿员）",
+            allowableValues = {"USER_TO_RUNNER"}, example = "USER_TO_RUNNER")
     private String roleType;
 
     @Schema(description = "评价时间", example = "2026-12-15 19:00:00")

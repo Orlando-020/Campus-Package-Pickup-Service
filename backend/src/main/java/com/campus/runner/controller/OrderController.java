@@ -79,7 +79,7 @@ public class OrderController {
      */
     @Operation(operationId = "cancelOrder", summary = "取消订单",
             description = "发布方可取消 PENDING 或 ACCEPTED 订单；ACCEPTED 必须填写 reason。"
-                    + "取消会按规则扣减发布方信用分（PENDING -1，ACCEPTED -2）。")
+                    + "取消会按规则扣减发布方信誉分（PENDING -1，ACCEPTED -2）。")
     @PutMapping("/{id}/cancel")
     @RequireRole({"USER", "RUNNER"})
     public Result<OrderDetailVO> cancel(
@@ -97,10 +97,12 @@ public class OrderController {
     }
 
     /**
-     * 确认完成：仅发布方可将 DELIVERING 订单变为 DONE。
+     * 双方确认送达：发布方确认收货、接单跑腿员确认送达；双方都确认后 DELIVERING 订单变为 DONE。
      */
-    @Operation(operationId = "confirmOrder", summary = "确认订单完成",
-            description = "发布方确认 DELIVERING 订单完成，状态变为 DONE；仅发布方可以确认，其他用户由 Service 拒绝。")
+    @Operation(operationId = "confirmOrder", summary = "确认送达/收货（双方确认）",
+            description = "订单发布方调用表示确认收货，当前接单跑腿员调用表示确认送达；"
+                    + "同一订单双方都确认后状态才由 DELIVERING 变为 DONE，单方确认时保持 DELIVERING。"
+                    + "操作人必须是订单发布方或当前接单跑腿员，重复确认由 Service 返回 409。")
     @PutMapping("/{id}/confirm")
     @RequireRole({"USER", "RUNNER"})
     public Result<OrderDetailVO> confirm(
@@ -139,8 +141,9 @@ public class OrderController {
      * 抢单：调用乐观锁 updateForGrab，成功后状态变为 ACCEPTED 并写入轨迹。
      */
     @Operation(operationId = "grabOrder", summary = "抢单",
-            description = "已认证且启用的 RUNNER 可抢 PENDING 订单；使用 status=PENDING + version 乐观锁，"
-                    + "成功后状态变为 ACCEPTED，失败返回 409。")
+            description = "已认证且启用、信誉分不低于 60 的 RUNNER 可抢 PENDING 订单；"
+                    + "使用 status=PENDING + version 乐观锁，成功后状态变为 ACCEPTED；"
+                    + "信誉分低于 60 返回 403，并发抢单失败返回 409。")
     @PutMapping("/{id}/grab")
     @RequireRole({"RUNNER"})
     public Result<OrderDetailVO> grab(

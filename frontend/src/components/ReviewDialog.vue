@@ -82,7 +82,7 @@ async function handleSubmit() {
 <template>
   <el-dialog
     v-model="visible"
-    title="评价订单"
+    title="评价跑腿员"
     width="460px"
     align-center
     :close-on-click-modal="false"
@@ -103,7 +103,7 @@ async function handleSubmit() {
           :rows="4"
           maxlength="500"
           show-word-limit
-          placeholder="说说这次服务的体验吧"
+          placeholder="说说这次配送服务的体验吧"
         />
       </el-form-item>
     </el-form>

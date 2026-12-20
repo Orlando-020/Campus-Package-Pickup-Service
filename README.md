@@ -1,6 +1,6 @@
 # 校园跑腿代取平台 Campus Runner
 
-> 一个面向校园场景的互助跑腿平台：普通用户发布代取快递、代买、代送文件等任务，已认证跑腿员在任务大厅抢单并配送，发布方确认后完成，双方互评形成信用闭环，管理员负责用户、认证审核、订单总览与数据统计。
+> 一个面向校园场景的互助跑腿平台：普通用户发布代取快递、代买、代送文件等任务，已认证跑腿员在任务大厅抢单并配送，发布方与跑腿员双方确认送达后完成，发布方对跑腿员评价并形成信誉约束；信誉分低于 60 的跑腿员停止接单，管理员负责用户、认证审核、订单总览与数据统计。
 
 ## 一、项目简介
 
@@ -9,17 +9,17 @@
 - **发单**：用户选择任务类型（取快递、代买、代送文件、打印、排队、其他），填写取件地址、送达地址、赏金、期望完成时间、联系方式和备注，并可上传快递单照片作为取件凭证；
 - **抢单**：已认证跑腿员在任务大厅按类型筛选、按赏金或发布时间排序，使用乐观锁抢单，保证同一订单只会被一个人抢到；
 - **配送**：接单跑腿员开始配送并可上传送达照片，发布方可实时查看订单时间线、凭证照片和状态；
-- **完成**：配送完成后由发布方确认订单完成（`DONE`）；
-- **评价**：发布方与跑腿员互相评价，系统按评分调整双方信用分；双方均完成评价后订单进入 `REVIEWED` 终态。
-- **信用分**：好评加分、差评扣分；用户取消和超时自动取消按规则扣分，任务大厅展示发布者当前信用分。
+- **完成**：配送完成后需要接单跑腿员确认送达、发布方确认收货，双方都确认后订单才进入 `DONE`（已完成待评价）；
+- **评价**：仅发布方对跑腿员评价，跑腿员不能给发布方打分；评价提交后订单进入 `REVIEWED` 终态；
+- **信誉分**：默认 100 分、最高 100 分、最低 0 分；好评加分、差评扣分，用户取消和超时自动取消按规则扣分；跑腿员信誉分低于 60 分暂停接单，任务大厅展示发布者当前信誉分。
 - **超时自动取消**：Spring `@Scheduled` 定时任务扫描超过期望完成时间 + X 仍停留在 `PENDING`/`ACCEPTED` 的订单，自动置为 `CANCELLED` 并追加系统轨迹。
 
 平台采用**三角色 RBAC**：
 
 | 角色 | 定位 | 核心能力 |
 | --- | --- | --- |
-| `USER` 普通用户 | 发单方 | 发布订单、取消自己的待接单订单、确认完成、双向评价、申请成为跑腿员 |
-| `RUNNER` 跑腿员 | 接单方 | 在已认证且启用的前提下浏览大厅、抢单、开始配送、查看我接的单、评价发布方 |
+| `USER` 普通用户 | 发单方 | 发布订单、取消自己的待接单订单、确认收货、评价接单跑腿员、申请成为跑腿员 |
+| `RUNNER` 跑腿员 | 接单方 | 已认证且信誉分不低于 60 时浏览大厅、抢单、开始配送、确认送达、查看我接的单；不能评价发布方 |
 | `ADMIN` 管理员 | 平台运营方 | 用户管理、跑腿员认证审核、全平台订单总览、数据统计看板 |
 
 项目还提供 JWT 无状态认证、BCrypt 密码加密、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、Knife4j + springdoc OpenAPI 交互式接口文档、ECharts 管理端看板、基于 H2 的 MockMvc 自动化测试，以及 Docker Compose 一键部署方案。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
@@ -114,10 +114,10 @@
      │  接单跑腿员开始配送
      ▼
   DELIVERING（配送中）
-     │  发布方确认完成
+     │  发布方确认收货 + 跑腿员确认送达（双方都确认）
      ▼
   DONE（已完成待评价）
-     │  双方都提交评价
+     │  发布方评价跑腿员
      ▼
   REVIEWED（已评价，终态）
 
@@ -135,21 +135,21 @@
 
 | 当前状态 | 触发动作 | 目标状态 | 操作角色 / 接口 | 关键约束 |
 | --- | --- | --- | --- | --- |
-| `PENDING` 待接单 | 抢单 | `ACCEPTED` 已接单 | 已认证跑腿员，`PUT /api/order/{id}/grab` | 不能抢自己发布的订单；乐观锁条件更新成功才流转 |
+| `PENDING` 待接单 | 抢单 | `ACCEPTED` 已接单 | 已认证且信誉分不低于 60 的跑腿员，`PUT /api/order/{id}/grab` | 不能抢自己发布的订单；乐观锁条件更新成功才流转；信誉分低于 60 返回 403 |
 | `PENDING` 待接单 | 取消 | `CANCELLED` 已取消 | 发布方，`PUT /api/order/{id}/cancel` | 发布方可直接取消，取消说明可选 |
 | `ACCEPTED` 已接单 | 开始配送 | `DELIVERING` 配送中 | 当前接单跑腿员，`PUT /api/order/{id}/deliver` | 只有接单的跑腿员可以开始配送 |
 | `ACCEPTED` 已接单 | 取消 | `CANCELLED` 已取消 | 发布方，`PUT /api/order/{id}/cancel` | 必须填写 `reason` 取消说明 |
-| `DELIVERING` 配送中 | 确认完成 | `DONE` 已完成待评价 | 发布方，`PUT /api/order/{id}/confirm` | 只有发布方可以确认完成 |
-| `DONE` 已完成待评价 | 双方评价完成 | `REVIEWED` 已评价 | 发布方与接单跑腿员分别提交评价，`POST /api/review` | 双方都提交后自动流转；第一份评价提交时订单仍为 `DONE` |
+| `DELIVERING` 配送中 | 双方确认送达 | `DONE` 已完成待评价 | 发布方确认收货、接单跑腿员确认送达，均调用 `PUT /api/order/{id}/confirm` | 单方确认时保持 `DELIVERING`；双方都确认后才流转；确认时间分别记录在 `publisher_confirm_time`、`runner_confirm_time` |
+| `DONE` 已完成待评价 | 发布方评价跑腿员 | `REVIEWED` 已评价 | 仅订单发布方，`POST /api/review` | 跑腿员不能评价发布方；发布方每单只能评价一次，提交后立即由 `DONE` 变为 `REVIEWED` |
 | `PENDING` 待接单或 `ACCEPTED` 已接单 | 超时自动取消 | `CANCELLED` 已取消 | 系统定时任务（无 HTTP 接口） | 当前时间超过 `expect_time + X`；系统写轨迹，`operator_id` 为空 |
 | 其他组合 | — | — | — | `canTransfer` 返回 false，业务层抛出 409 冲突 |
 
 设计说明：
 
 - `PENDING` 和 `ACCEPTED` 是仅有的两个可取消状态；`DELIVERING` 开始后不再允许直接取消，`REVIEWED` 和 `CANCELLED` 是终态；
-- `DONE` 与 `REVIEWED` 分开，是为了表达“配送已经完成，但双方评价尚未结束”与“双方评价完成、交易闭环结束”这两个业务阶段；
-- 只有 `PENDING` 订单会出现在任务大厅；只有 `DONE` 订单允许提交评价；状态与操作不符时统一返回 HTTP 409 和明确提示；
-- 抢单使用乐观锁条件更新；取消、开始配送、确认完成、提交评价等需要多重校验的操作使用 `SELECT ... FOR UPDATE` 行锁，并在事务内重新读取订单状态，防止并发状态变更产生脏写；
+- `DONE` 与 `REVIEWED` 分开，是为了表达“配送已由双方确认完成、发布方尚未评价”与“发布方评价完成、交易闭环结束”这两个业务阶段；
+- 只有 `PENDING` 订单会出现在任务大厅；只有 `DONE` 订单允许发布方提交评价；信誉分低于 60 的跑腿员不能抢单，恰好 60 分仍可抢单；状态与操作不符时统一返回 HTTP 409 和明确提示；
+- 抢单使用乐观锁条件更新；取消、开始配送、双方确认送达、提交评价等需要多重校验的操作使用 `SELECT ... FOR UPDATE` 行锁，并在事务内重新读取订单状态，防止并发状态变更产生脏写；
 - 除发布方手动取消外，后台定时任务会对超过期望完成时间 + X 仍为 `PENDING`/`ACCEPTED` 的订单执行系统自动取消；自动取消同样通过状态机校验并写入轨迹，其 `operator_id` 为空；
 - 每次合法状态变更都会追加一条 `order_track` 记录，状态和轨迹不可分割。
 
@@ -174,6 +174,8 @@ Service 中根据受影响行数判断抢单结果：
 
 ```java
 // OrderServiceImpl.grab，方法使用 @Transactional(isolation = Isolation.READ_COMMITTED)
+// 先校验 requireCertifiedRunner(userId) 与 creditScoreService.canAcceptOrders(跑腿员信誉分)，
+// 信誉分低于 60 时直接返回 403，不会执行下面的条件更新
 int updated = orderTaskMapper.updateForGrab(orderId, userId, order.getVersion());
 if (updated == 0) {
     // 订单已被别人抢走，或状态/版本已变化
@@ -200,7 +202,7 @@ orderTrackService.recordTrack(orderId, OrderStatus.PENDING, OrderStatus.ACCEPTED
 - 不需要提前对订单加悲观锁，只在真正执行 UPDATE 时占用数据库行锁，避免把查找、权限校验等步骤都包进锁；
 - 抢单失败方直接返回 409，不写轨迹；抢单成功方在同一事务中更新订单和插入轨迹，保证数据一致。
 
-**与行锁的分工**：取消、确认完成、提交评价等操作涉及“读取状态 → 校验归属/参与方 → 修改状态 → 写轨迹”多步逻辑，Service 使用 `selectByIdForUpdate` 加行锁并重新校验；抢单的主要竞争点可以压缩成一条条件更新，因此采用乐观锁，兼顾正确性和吞吐量。
+**与行锁的分工**：取消、双方确认送达、提交评价等操作涉及“读取状态 → 校验归属/参与方 → 修改状态 → 写轨迹”多步逻辑，Service 使用 `selectByIdForUpdate` 加行锁并重新校验；抢单的主要竞争点可以压缩成一条条件更新，因此采用乐观锁，兼顾正确性和吞吐量。
 
 **验证方式**：MockMvc 集成测试使用 `CountDownLatch` 同时发出两个跑腿员的抢单请求，验证只有一个请求成功，另一个返回 409；真实 MySQL 回归也验证了 `HTTP 200 / 409`、订单 `version=1` 且只有一条 `ACCEPTED` 轨迹。
 
@@ -219,10 +221,10 @@ orderTrackService.recordTrack(orderId, OrderStatus.PENDING, OrderStatus.ACCEPTED
 | 查询任务类型、浏览任务大厅 | ✓ | ✓ | ✓ |
 | 发布订单、查看我发布的订单 | ✓ | ✓ | — |
 | 取消自己的 PENDING / ACCEPTED 订单 | ✓ | ✓ | — |
-| 确认自己的 DELIVERING 订单完成 | ✓ | ✓ | — |
-| 抢单、开始配送、查看我接的单 | — | ✓（需 `cert_status=2` 且账号启用） | — |
+| 确认自己订单的送达/收货（发布方确认收货、接单跑腿员确认送达） | ✓ | ✓（仅当前接单跑腿员时） | — |
+| 抢单、开始配送、查看我接的单 | — | ✓（需 `cert_status=2`、账号启用，抢单还要求信誉分 ≥ 60） | — |
 | 查看订单详情与轨迹 | 仅订单参与方 | 仅订单参与方 | ✓ |
-| 提交双向评价 | 仅订单参与方 | 仅订单参与方 | — |
+| 评价接单跑腿员（仅发布方，跑腿员不能评价发布方） | ✓（仅订单发布方） | ✓（仅订单发布方） | — |
 | 申请成为跑腿员 | ✓ | — | — |
 | 用户管理、角色调整、启禁用 | — | — | ✓ |
 | 跑腿员认证审核 | — | — | ✓ |
@@ -260,8 +262,8 @@ public Result<OrderDetailVO> grab(@PathVariable("id") Long id,
 
 补充说明：
 
-- **认证状态**：`sys_user.cert_status` 取值为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。抢单、开始配送、我接的单除了要求角色为 `RUNNER`，Service 还要求 `cert_status=2` 且账号 `status=1`；
-- **归属校验**：取消、确认、发布方评价等操作即使角色满足，也必须满足“当前用户是发布方”；跑腿员开始配送必须满足“当前用户是接单跑腿员”，不能仅凭角色越权；
+- **认证状态**：`sys_user.cert_status` 取值为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。抢单、开始配送、我接的单除了要求角色为 `RUNNER`，Service 还要求 `cert_status=2` 且账号 `status=1`；抢单还要求 `credit_score >= 60`，低于 60 返回 403“信誉分低于 60，已暂停接单”；开始配送和进行中订单的处理不受该门槛影响；
+- **归属校验**：取消只能由发布方操作；确认送达/收货必须由订单发布方（确认收货）或当前接单跑腿员（确认送达）操作；评价只能由发布方发起；跑腿员开始配送必须满足“当前用户是接单跑腿员”，不能仅凭角色越权；
 - **管理员接口**：`AdminUserController`、`RunnerAuditController`、`AdminOrderController`、`StatsController` 均在类级别标注 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能将自己的角色降级为非 ADMIN；
 - **前端守卫**：Vue Router 根据 Pinia 中的 token 与 role 做页面级跳转控制，`/admin/**` 页面使用独立侧边栏 `AdminLayout`；但后端才是权限的最终判断方，前端守卫不替代后端校验；
 - **认证流程**：公开注册接口拒绝 `ADMIN`，支持 `USER` / `RUNNER`（缺省 `USER`）。当前实现中直接以 `RUNNER` 注册会自动视为已认证（`cert_status=2`），`USER` 也可以通过“申请跑腿员 → 管理员审核”的流程获得资格；若实际业务要求所有跑腿员都必须经过审核，可在注册接口只开放 `USER`，把 `RUNNER` 完整收口到申请审核流程；
@@ -284,54 +286,53 @@ public Result<OrderDetailVO> grab(@PathVariable("id") Long id,
 | 发布订单 | `null → PENDING` | `创建` |
 | 抢单成功 | `PENDING → ACCEPTED` | `抢单成功` |
 | 开始配送 | `ACCEPTED → DELIVERING` | `开始配送` |
-| 发布方确认完成 | `DELIVERING → DONE` | `确认完成` |
+| 双方确认送达（发布方确认收货 + 跑腿员确认送达） | `DELIVERING → DONE` | `双方确认完成` |
 | 取消待接单订单 | `PENDING → CANCELLED` | `取消订单`，可附带说明 |
 | 取消已接单订单 | `ACCEPTED → CANCELLED` | `取消订单（已接单）：<取消说明>` |
-| 双方评价完成 | `DONE → REVIEWED` | `双方评价完成` |
+| 发布方评价跑腿员 | `DONE → REVIEWED` | `发布方评价完成` |
 
-前端 `views/OrderDetail.vue` 使用 Element Plus 的 `el-timeline` 渲染轨迹列表，同时结合订单状态和当前用户身份显示“取消订单、开始配送、确认完成、去评价”等按钮。轨迹只追加、不提供修改或删除接口，前端也无法伪造轨迹。
+前端 `views/OrderDetail.vue` 使用 Element Plus 的 `el-timeline` 渲染轨迹列表，同时结合订单状态和当前用户身份显示“取消订单、开始配送、确认收货/确认送达、去评价”等按钮。单方确认只更新订单详情中的双方确认时间字段，不产生状态轨迹；双方都确认后统一写入一条 `DELIVERING → DONE` 轨迹。轨迹只追加、不提供修改或删除接口，前端也无法伪造轨迹。
 
-### 5. 双向信用评价与 credit_score
+### 5. 单向信誉评价与 credit_score
 
-当订单处于 `DONE` 状态时，发布方与接单跑腿员可以互相评价：
+当订单状态为 `DONE`（双方均已确认送达/收货）时，仅由订单发布方对接单跑腿员进行评价，跑腿员不能给发布方打分：
 
-- 评价人以当前订单的发布方或接单方身份为准，评价对象是对方；
+- 评价人必须是订单发布方，被评人是该订单的接单跑腿员；跑腿员或其他用户调用 `POST /api/review` 返回 403“仅发布方可以评价接单跑腿员”；
 - 评分 `score` 为 1～5 分，`content` 为文字评价，可为空（服务端做长度校验）；
-- 评价类型记为 `USER_TO_RUNNER`（发布方评跑腿员）或 `RUNNER_TO_USER`（跑腿员评发布方）；
+- 评价类型固定为 `USER_TO_RUNNER`（发布方评价跑腿员），不再接受 `RUNNER_TO_USER`；
 - 同一订单、同一评价人只能评价一次：Service 先检查是否已评价，`review` 表再通过唯一索引 `uk_review_order_reviewer (order_id, reviewer_id)` 兜底，重复请求返回 409；
-- 只有订单的参与者可以评价，且只有在 `DONE` 状态下可以评价；
-- 第一份评价提交后，被评人信用分立即变化，订单仍为 `DONE`；第二份评价提交后，订单自动流转为 `REVIEWED`，并写入 `双方评价完成` 轨迹。
+- 仅 `DONE` 状态可以评价；提交成功后，跑腿员信誉分立即按规则变化，订单由 `DONE` 变为 `REVIEWED`，并写入 `发布方评价完成` 轨迹；不再存在等待第二份评价的中间状态。
 
-信用分变化规则：
+信誉分变化规则：
 
 ```text
-信用分变化量 = 当前评分 - 3
+信誉分变化量 = 当前评分 - 3
 ```
 
-因此 5 分对应 `+2`，4 分对应 `+1`，3 分对应 `0`，2 分对应 `-1`，1 分对应 `-2`。信用分更新使用原子 SQL，并以 `GREATEST` 保证不会降到负数：
+因此 5 分对应 `+2`，4 分对应 `+1`，3 分对应 `0`，2 分对应 `-1`，1 分对应 `-2`。信誉分更新使用原子 SQL，并以 `LEAST(100, GREATEST(0, ...))` 将结果限制在 0～100：
 
 ```sql
 -- SysUserMapper.xml：addCreditScore
 UPDATE sys_user
-SET credit_score = GREATEST(0, credit_score + #{delta}),
+SET credit_score = LEAST(100, GREATEST(0, credit_score + #{delta})),
     update_time = CURRENT_TIMESTAMP
 WHERE id = #{id}
 ```
 
-`credit_score` 默认值为 100，最终值会在用户信息和订单评价中体现，为后续“信用门槛、优先派单、风控”等扩展提供数据基础。评价与信用分计算均与订单状态更新处于同一事务：
+`credit_score` 默认值为 100、最高 100、最低 0；仅被评价跑腿员加分/扣分，发布方信誉分不因评价变化（只受取消/超时扣分影响）。评价与信誉分计算均与订单状态更新处于同一事务：
 
 ```text
-提交评价
-  → 参数校验 + 参与者校验 + 订单必须为 DONE
+发布方提交评价
+  → 参数校验 + 仅发布方可评价 + 订单必须为 DONE
   → 锁定订单行（SELECT ... FOR UPDATE）
-  → 插入 review（唯一键防重复）
-  → 更新被评人 credit_score（score - 3，下限 0）
-  → 统计该订单评价数：双方都评价后，DONE → REVIEWED 并写轨迹
+  → 插入 review（USER_TO_RUNNER，唯一键防重复）
+  → 更新被评跑腿员 credit_score（score - 3，最终截断到 0～100）
+  → DONE → REVIEWED，写入“发布方评价完成”轨迹
 ```
 
-正常流程示例：发布方给跑腿员 5 星，跑腿员信用分从 100 变为 102；跑腿员给发布方 1 星，发布方信用分从 100 变为 98；订单最终状态为 `REVIEWED`。
+正常流程示例：跑腿员当前信誉分为 98，发布方给出 5 星评价后信誉分变为 100（达到上限 100，不会变成 100 以上）；发布方信誉分保持 100 不变；订单最终状态为 `REVIEWED`。若发布方给出 1 星评价，跑腿员信誉分按 `score - 3` 扣 2 分。
 
-评价产生的信用分只是信用分体系的一部分；取消、超时场景的扣分规则以及任务大厅信用分展示见“8. 信用分规则与任务大厅展示”。
+信誉分同时用于接单资格：信誉分低于 60 的跑腿员不能抢单；取消、超时场景的扣分规则以及任务大厅信誉分展示见“8. 信誉分规则与任务大厅展示”。
 
 ### 6. 图片上传与凭证照片
 
@@ -452,23 +453,23 @@ LIMIT #{limit}
 - `OrderTimeoutCancelJob` 中的 `@Scheduled` 方法只负责调度、异常隔离和日志；实际业务在 `OrderTimeoutServiceImpl.cancelExpiredOrders()` 中，方法使用 `@Transactional(isolation = READ_COMMITTED)`，订单状态更新与轨迹写入处于同一事务；
 - `SchedulingConfig` 通过 `app.order.auto-cancel.enabled` 控制是否注册 `@EnableScheduling`；测试 profile 中该值为 `false`，测试直接调用 `OrderTimeoutService`，避免定时任务干扰测试数据；真实运行时默认开启；
 - 行锁与二次校验避免与抢单、开始配送等并发操作冲突；单次处理上限为 200 单，剩余订单在下一轮调度继续处理；
-- 超时自动取消同时执行信用分扣减：发布方 -2 分；若订单为 `ACCEPTED`，接单跑腿员另 -5 分（完整规则见下一节）；
+- 超时自动取消同时执行信誉分扣减：发布方 -2 分；若订单为 `ACCEPTED`，接单跑腿员另 -5 分（完整规则见下一节）；
 - 已取消、配送中、已完成、已评价等非候选状态不会因该任务改变；
 - 自动取消属于后台行为，不新增 HTTP 接口。答辩演示时可将 `initial-delay-ms`、`fixed-delay-ms` 临时调小，或使用较短的 `grace-minutes` 观察执行效果。
 
 **验证方式**：`OrderTimeoutIntegrationTest` 覆盖 `PENDING`/`ACCEPTED` 到期自动取消、写入系统轨迹、`operator_id` 为空、宽限期内不取消、`DELIVERING` 不取消以及重复扫描幂等；此外在真实 MySQL 上以短调度间隔验证了 `@Scheduled` 自动执行。
 
-### 8. 信用分规则与任务大厅展示
+### 8. 信誉分规则、接单门槛与任务大厅展示
 
-信用分保存在 `sys_user.credit_score`，默认 100，最低 0。所有变化由 `CreditScoreService` 统一处理，并与对应订单操作处于同一事务。
+信誉分保存在 `sys_user.credit_score`，默认 100、最高 100、最低 0。所有变化由 `CreditScoreService` 统一处理，并与对应订单操作处于同一事务。
 
-| 场景 | 变化对象 | 信用分变化 |
+| 场景 | 变化对象 | 信誉分变化 |
 | --- | --- | --- |
-| 评价 5 星（好评） | 被评人 | +2 |
-| 评价 4 星（好评） | 被评人 | +1 |
-| 评价 3 星（中评） | 被评人 | 0 |
-| 评价 2 星（差评） | 被评人 | -1 |
-| 评价 1 星（差评） | 被评人 | -2 |
+| 发布方评价 5 星（好评） | 被评价跑腿员 | +2 |
+| 发布方评价 4 星（好评） | 被评价跑腿员 | +1 |
+| 发布方评价 3 星（中评） | 被评价跑腿员 | 0 |
+| 发布方评价 2 星（差评） | 被评价跑腿员 | -1 |
+| 发布方评价 1 星（差评） | 被评价跑腿员 | -2 |
 | 发布方取消 PENDING 订单 | 发布方 | -1 |
 | 发布方取消 ACCEPTED 订单 | 发布方 | -2 |
 | 超时自动取消 PENDING 订单 | 发布方 | -2 |
@@ -476,20 +477,22 @@ LIMIT #{limit}
 
 设计说明：
 
-- 评价规则沿用 `score - 3`，通过 `CreditScoreService.applyReviewCredit` 统一执行，好评和差评都会直接影响被评人信用分；
+- 评价规则沿用 `score - 3`，通过 `CreditScoreService.applyReviewCredit` 统一执行；评价只会调整被评价跑腿员的信誉分。跑腿员不能给发布方打分，发布方信誉分只受取消/超时扣分影响；
 - 发布方手动取消订单时由 `OrderServiceImpl.cancel` 调用 `CreditScoreService.applyCancelPenalty`；超时自动取消时由 `OrderTimeoutServiceImpl.cancelExpiredOrders` 调用 `CreditScoreService.applyTimeoutPenalty`；
-- 信用分更新使用 `SysUserMapper.xml` 中的原子 SQL `GREATEST(0, credit_score + #{delta})`，避免并发覆盖，并把最低分限制为 0；
-- 信用分扣减与订单状态更新、轨迹写入处于同一事务，任一步失败都会整体回滚；重复扫描已取消订单不会重复扣分；
-- 用户当前信用分可通过 `GET /api/user/info` 的 `creditScore` 字段查看，管理员用户列表也包含 `creditScore`。
+- 信誉分更新使用 `SysUserMapper.xml` 中的原子 SQL `LEAST(100, GREATEST(0, credit_score + #{delta}))`，避免并发覆盖，并把结果限制在 0～100：100 分后继续获得好评仍保持 100，0 分后继续扣分仍为 0；全新安装的 `sys_user` 表也用 CHECK 约束同步限制 0～100；
+- 信誉分扣减与订单状态更新、轨迹写入处于同一事务，任一步失败都会整体回滚；重复扫描已取消订单不会重复扣分；
+- **接单门槛**：`OrderServiceImpl.grab` 在已认证、启用校验之后调用 `CreditScoreService.canAcceptOrders`；跑腿员信誉分低于 60 时返回 HTTP 403“信誉分低于 60，已暂停接单”，不执行抢单更新、不写轨迹；恰好 60 分仍可抢单。该门槛只限制新接单，已有订单仍可继续开始配送、确认送达，查看我接的单也不受影响；
+- 用户当前信誉分可通过 `GET /api/user/info` 的 `creditScore` 字段查看，管理员用户列表也包含 `creditScore`。
 
 **任务大厅展示**：
 
 - `OrderListVO` 新增 `publisherCreditScore` 字段，由 `OrderServiceImpl.fillOrderListFields` 在组装订单摘要时从发布者用户记录回填；
 - 任务大厅、我的订单、管理员订单总览以及订单详情都会返回该字段（无需新增 HTTP 接口）；
-- 前端 `Hall.vue` 在任务卡片的发布者信息旁展示“发布者信用分”，并按分数显示颜色：90 分及以上绿色、60～89 分橙色、60 分以下红色；
-- 信用分作为公开信息，帮助跑腿员在抢单前评估发布者；大厅仍不返回联系方式、备注等敏感字段。
+- 前端 `Hall.vue` 在任务卡片的发布者信息旁展示“发布者信誉分”，并按分数显示颜色：90 分及以上绿色、60～89 分橙色、60 分以下红色；
+- 当前登录用户是信誉分低于 60 的跑腿员时，`Hall.vue` 会显示红色警告条并禁用抢单按钮；即使绕过前端直接请求抢单接口，后端仍会以 403 拒绝；
+- 信誉分作为公开信息，帮助跑腿员在抢单前评估发布者；大厅仍不返回联系方式、备注等敏感字段。
 
-**验证**：`CreditScoreIntegrationTest` 验证手动取消按状态扣分、大厅返回 `publisherCreditScore`、超时自动取消对发布方和接单跑腿员扣分；`ReviewIntegrationTest` 验证 5 星好评 +2、1 星差评 -2。真实 MySQL 实机验证也确认了：取消 ACCEPTED 后发布方 100→98、再取消 PENDING 后 98→97、大厅展示 `publisherCreditScore=97`；随后两个超时订单被定时任务自动取消，发布方 97→93、接单跑腿员 100→95，大厅展示更新后的 93。
+**验证**：`CreditScoreIntegrationTest` 验证手动取消按状态扣分、大厅返回 `publisherCreditScore`、超时自动取消对发布方和接单跑腿员扣分，以及信誉分 59 不能抢单、60 分可抢单；`ReviewIntegrationTest` 验证仅发布方能评价跑腿员、评价后 `DONE` → `REVIEWED`、5 星 +2 受 100 分上限约束（100→100、98→100）、跑腿员尝试评价发布方返回 403。历史轮次的真实 MySQL 验证确认了取消/超时扣分和大厅展示同步更新：取消 ACCEPTED 后发布方 100→98、取消 PENDING 后 98→97；两个超时订单自动取消后发布方 97→93、接单跑腿员 100→95。
 
 ### 9. OpenAPI 交互式接口文档（Knife4j + springdoc）
 
@@ -543,7 +546,7 @@ campus-runner/
 │       │   │   │   └── JwtInterceptor.java      # JWT 解析、用户属性注入、@RequireRole 校验
 │       │   │   ├── mapper/                      # MyBatis Mapper 接口（含 StatsMapper）
 │       │   │   ├── service/
-│       │   │   │   └── impl/                    # 业务实现：状态机、乐观锁、评价、统计、图片上传、超时取消、信用分等
+│       │   │   │   └── impl/                    # 业务实现：状态机、乐观锁、评价、统计、图片上传、超时取消、信誉分等
 │       │   │   ├── task/
 │       │   │   │   └── OrderTimeoutCancelJob.java # @Scheduled 超时订单自动取消
 │       │   │   ├── util/
@@ -599,7 +602,8 @@ campus-runner/
 │   └── screenshots/                             # 功能截图目录（当前为占位，待补充）
 ├── sql/
 │   ├── init.sql                                 # 建库、建表、索引、CHECK、外键、测试账号和任务类型
-│   └── migration_20261215_order_photos.sql      # 旧库升级：增加快递单/送达照片字段
+│   ├── migration_20261215_order_photos.sql      # 旧库升级：增加快递单/送达照片字段
+│   └── migration_20261220_delivery_confirmation.sql  # 旧库升级：增加双方确认送达时间并归一化信誉分
 ├── README.md
 ├── docker-compose.yml                           # MySQL + 后端 + Nginx 三服务编排
 ├── .env.example                                 # 部署环境变量模板
@@ -648,11 +652,14 @@ mysql -u root -p < sql/init.sql
 
 `sql/init.sql` 会创建 `campus_runner` 数据库、5 张业务表、索引、外键、CHECK 约束，并写入任务类型和 3 个演示账号。该脚本会先删表再重建，重复执行会清空这 5 张表的已有数据，请勿在有重要数据的库上直接执行。
 
-如果数据库已经用旧版 `init.sql` 初始化并希望保留现有数据，不要重新执行 `init.sql`，可执行一次升级脚本为订单表增加照片字段：
+如果数据库已经用旧版 `init.sql` 初始化并希望保留现有数据，不要重新执行 `init.sql`，请按顺序执行尚未执行过的升级脚本（已执行过的请跳过，不要重复执行）：
 
 ```bash
 mysql -u root -p < sql/migration_20261215_order_photos.sql
+mysql -u root -p < sql/migration_20261220_delivery_confirmation.sql
 ```
+
+其中 `migration_20261220_delivery_confirmation.sql` 为订单表增加 `publisher_confirm_time`、`runner_confirm_time` 两个确认时间字段，把升级前已经处于 `DONE` / `REVIEWED` 的订单回填为双方已确认，并把历史版本可能超过 100 的信誉分归一化为 100。旧数据中的评价记录不会删除；新的评价规则由后端强制校验。
 
 如果本机 MySQL 的账号、密码或地址与默认配置不同，请修改 `backend/src/main/resources/application.yml`：
 
@@ -698,7 +705,7 @@ npm run dev
 1. 使用下面的默认账号登录；
 2. 用 `student` 发布一笔订单，可上传一张快递单照片并点击缩略图预览；
 3. 用 `runner01` 浏览任务大厅并抢单，在“开始配送”弹窗中可上传送达照片并预览；
-4. 切回 `student` 确认完成，再分别提交评价；
+4. 切回 `student` 点击“确认收货”，再用 `runner01` 点击“确认送达”（双方都确认后订单才变为 `DONE`）；最后由 `student` 评价跑腿员（`runner01` 不能评价发布方）；
 5. 用 `admin` 登录管理后台，查看用户管理、跑腿员审核、订单总览和数据看板。
 
 ### 5. 自动化测试与构建检查（可选）
@@ -713,7 +720,7 @@ cd frontend
 npm run build
 ```
 
-当前后端完整测试套件共 50 个用例（28 个单元测试 + 22 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双向评价与信用分、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信用分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
+当前后端完整测试套件共 53 个用例（28 个单元测试 + 25 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双方确认送达、仅发布方评价跑腿员、信誉分 0～100 上下限及低于 60 分停止接单、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信誉分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 八、默认测试账号
 
@@ -722,8 +729,8 @@ npm run build
 | 账号 | 密码 | 角色 | cert_status | 账号状态 | 用途 |
 | --- | --- | --- | --- | --- | --- |
 | `admin` | `admin123` | `ADMIN` | 0 | 1（正常） | 登录管理后台：用户管理、跑腿员审核、订单总览、数据统计 |
-| `student` | `student123` | `USER` | 0 | 1（正常） | 发布/取消/确认订单、申请跑腿员、评价 |
-| `runner01` | `runner123` | `RUNNER` | 2（已认证） | 1（正常） | 浏览大厅、抢单、开始配送、我接的单、评价发布方 |
+| `student` | `student123` | `USER` | 0 | 1（正常） | 发布/取消订单、确认收货、评价跑腿员、申请跑腿员 |
+| `runner01` | `runner123` | `RUNNER` | 2（已认证） | 1（正常） | 浏览大厅、抢单、开始配送、确认送达、我接的单；不能评价发布方 |
 
 > 说明：上述密码仅用于课程演示，部署到真实环境前请修改默认密码并替换 JWT 密钥；`cert_status=2` 表示跑腿员认证已通过，可以抢单和配送。
 
@@ -767,13 +774,13 @@ npm run build
 | 订单 | GET | `/api/order/hall` | 任务大厅：仅返回 PENDING 且排除自己发布的订单，支持 `task_type_id`、`sortBy`、`sortOrder`、分页；每条订单包含 `publisherCreditScore` | 登录用户 |
 | 订单 | GET | `/api/order/my-published` | 查询我发布的订单，支持状态筛选和分页 | USER、RUNNER |
 | 订单 | GET | `/api/order/my-taken` | 查询我接的单，支持状态筛选和分页 | RUNNER（已认证且启用） |
-| 订单 | GET | `/api/order/{id}` | 订单详情、轨迹和评价信息 | 登录用户（发布方、接单方或 ADMIN） |
+| 订单 | GET | `/api/order/{id}` | 订单详情、轨迹、双方确认送达时间（`publisherConfirmTime`、`runnerConfirmTime`）和评价信息 | 登录用户（发布方、接单方或 ADMIN） |
 | 订单 | PUT | `/api/order/{id}/cancel` | 取消订单；PENDING 可直接取消，ACCEPTED 必须传 `reason` | USER、RUNNER（仅发布方） |
-| 订单 | PUT | `/api/order/{id}/grab` | 抢单；使用 `status=PENDING` + `version` 乐观锁 | RUNNER（已认证且启用，且不能抢自己的订单） |
+| 订单 | PUT | `/api/order/{id}/grab` | 抢单；使用 `status=PENDING` + `version` 乐观锁；信誉分低于 60 返回 403 并暂停接单 | RUNNER（已认证、启用、信誉分 ≥ 60，且不能抢自己的订单） |
 | 订单 | PUT | `/api/order/{id}/deliver` | 开始配送，ACCEPTED → DELIVERING；请求体可选，可传 `delivery_photo` 保存送达照片 URL | RUNNER（当前接单跑腿员） |
-| 订单 | PUT | `/api/order/{id}/confirm` | 确认完成，DELIVERING → DONE | USER、RUNNER（仅发布方） |
-| 评价 | POST | `/api/review` | 提交评价，body 包含 `order_id`、`score`、`content`；订单必须 DONE 且当前用户为参与方 | 登录用户（订单参与方） |
-| 评价 | GET | `/api/review/order/{id}` | 查询某订单的双向评价 | 登录用户 |
+| 订单 | PUT | `/api/order/{id}/confirm` | 双方确认送达：发布方调用表示确认收货、接单跑腿员调用表示确认送达；双方都确认后 DELIVERING → DONE，单方确认时仍为 DELIVERING；响应中的 `publisherConfirmTime`、`runnerConfirmTime` 记录各自确认时间 | USER、RUNNER（仅订单发布方或当前接单跑腿员） |
+| 评价 | POST | `/api/review` | 发布方评价接单跑腿员，body 包含 `order_id`、`score`、`content`；订单必须 DONE，每单一次；提交后订单变为 REVIEWED 并按 `score-3` 调整跑腿员信誉分（0～100） | 登录用户（仅订单发布方；跑腿员不能评价发布方） |
+| 评价 | GET | `/api/review/order/{id}` | 查询某订单的评价（当前为发布方评价跑腿员，兼容历史评价数据） | 登录用户 |
 | 管理员-用户 | GET | `/api/admin/user/list` | 用户分页列表，支持 `role`、`username` 模糊筛选 | ADMIN |
 | 管理员-用户 | PUT | `/api/admin/user/{id}/status` | 启用/禁用用户，body 传 `status`（1/0） | ADMIN |
 | 管理员-用户 | PUT | `/api/admin/user/{id}/role` | 调整用户角色，同步 `cert_status` | ADMIN |
@@ -789,7 +796,9 @@ npm run build
 
 本期新增的超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口；因此上述接口设计清单仍为 28 个，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
 
-信用分字段 `publisherCreditScore` 已补充到任务大厅及订单列表/详情返回对象中，字段值由服务端实时读取 `sys_user.credit_score`；用户自身信用分仍通过 `GET /api/user/info` 的 `creditScore` 返回，接口数量和路径不变。
+本轮送达确认与评价规则同样复用既有接口，不新增 HTTP 接口：`PUT /api/order/{id}/confirm` 由发布方和跑腿员分别调用；`POST /api/review` 仅允许发布方调用。订单详情响应在原有字段基础上增加 `publisherConfirmTime`、`runnerConfirmTime`；所有成功和失败响应仍使用统一 `Result{code,message,data}`（失败时 `data=null`），接口清单仍为 28 个。
+
+信誉分字段 `publisherCreditScore` 已补充到任务大厅及订单列表/详情返回对象中，字段值由服务端实时读取 `sys_user.credit_score`，取值范围 0～100；用户自身信誉分仍通过 `GET /api/user/info` 的 `creditScore` 返回。信誉分低于 60 的跑腿员调用 `/api/order/{id}/grab` 获取 HTTP 403、`code=403`、`message=信誉分低于 60，已暂停接单`，接口数量和路径不变。
 
 Docker 部署不会新增或修改 HTTP 接口，接口清单仍为上述 28 个；Nginx 托管前端静态资源，并将 `/api`、`/uploads` 及接口文档路径转发到后端。
 
@@ -807,7 +816,7 @@ OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页�
 
 > **图 2　任务大厅**（建议文件：`docs/screenshots/02-hall.png`）
 >
-> 说明：展示任务类型 Tab、按“最新发布/报酬最高”排序、订单卡片（取送地址、赏金、期望时间、发布者信用分）、抢单按钮和分页；可用未认证用户演示“先申请跑腿员”的提示。
+> 说明：展示任务类型 Tab、按“最新发布/报酬最高”排序、订单卡片（取送地址、赏金、期望时间、发布者信誉分）、抢单按钮和分页；可用未认证用户演示“先申请跑腿员”的提示，也可展示信誉分低于 60 的跑腿员被禁用抢单的红色警告。
 >
 > 截图占位：待补充实际截图。
 
@@ -825,13 +834,13 @@ OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页�
 
 > **图 5　订单详情与轨迹时间线**（建议文件：`docs/screenshots/05-order-detail.png`）
 >
-> 说明：展示订单基本信息、当前状态、`el-timeline` 轨迹时间线、快递单照片与送达照片缩略图预览，以及根据发布方/跑腿员身份和订单状态动态显示的取消、开始配送、确认完成、去评价按钮。
+> 说明：展示订单基本信息、当前状态、`el-timeline` 轨迹时间线、快递单照片与送达照片缩略图预览、双方确认收货/送达状态，以及根据发布方/跑腿员身份和订单状态动态显示的取消、开始配送、确认收货/送达、去评价按钮。
 >
 > 截图占位：待补充实际截图。
 
-> **图 6　双向评价弹窗**（建议文件：`docs/screenshots/06-review-dialog.png`）
+> **图 6　发布方评价跑腿员弹窗**（建议文件：`docs/screenshots/06-review-dialog.png`）
 >
-> 说明：展示 `el-rate` 星级评分、文字评价输入框和提交按钮；提交后页面刷新，订单进入 `REVIEWED` 并显示双方评价。
+> 说明：展示发布方在订单到达 `DONE` 后对跑腿员的 `el-rate` 星级评分、文字评价输入框和提交按钮；提交后页面刷新，订单进入 `REVIEWED` 并显示该条评价；跑腿员端不显示评价入口。
 >
 > 截图占位：待补充实际截图。
 
@@ -899,7 +908,7 @@ http://localhost:8080
 
 - 默认只暴露 Nginx 的 `${WEB_PORT:-8080}` 到宿主机；MySQL 和后端仅在 Compose 内部网络可达；
 - Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads`、`/doc.html`、`/webjars/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs/**` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，28 个接口及统一 `Result{code,message,data}` 响应保持不变；
-- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 50 个测试全部通过）；
+- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 53 个测试全部通过）；
 - MySQL 数据持久化在 `mysql_data` 卷，上传图片持久化在 `backend_uploads` 卷；`sql/init.sql` 只在首次创建空数据卷时执行；
 - 需要重置演示数据时执行 `docker compose down -v`，然后重新执行 `docker compose up -d --build`（会删除数据库和上传文件）；
 - 默认演示账号仍为 `admin/admin123`、`student/student123`、`runner01/runner123`。

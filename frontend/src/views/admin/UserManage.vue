@@ -205,7 +205,7 @@ onMounted(loadUsers)
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="creditScore" label="信用分" width="86" />
+          <el-table-column prop="creditScore" label="信誉分" width="86" />
           <el-table-column label="账号状态" width="96">
             <template #default="{ row }">
               <el-tag :type="getAccountStatusMeta(row.status).type">

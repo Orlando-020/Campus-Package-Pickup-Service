@@ -33,9 +33,9 @@ public class OrderListVO {
     private String publisherNickname;
 
     /**
-     * 发布者当前信用分，用于任务大厅展示。
+     * 发布者当前信誉分，用于任务大厅展示。
      */
-    @Schema(description = "发布者当前信用分，用于任务大厅展示", example = "100")
+    @Schema(description = "发布者当前信誉分，用于任务大厅展示", example = "100")
     private Integer publisherCreditScore;
 
     @Schema(description = "接单跑腿员用户 ID；未接单时为 null", example = "4")

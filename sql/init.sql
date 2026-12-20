@@ -43,7 +43,7 @@ CREATE TABLE `sys_user` (
     `avatar` VARCHAR(255) DEFAULT NULL COMMENT '头像地址，保存图片URL或静态资源路径',
     `role` VARCHAR(20) NOT NULL DEFAULT 'USER' COMMENT '用户角色：USER-普通用户，RUNNER-跑腿员，ADMIN-管理员',
     `cert_status` TINYINT NOT NULL DEFAULT 0 COMMENT '跑腿员认证状态：0-未认证，1-待审核，2-已通过，3-已驳回',
-    `credit_score` INT NOT NULL DEFAULT 100 COMMENT '信用分，默认100，数值越高信用越好',
+    `credit_score` INT NOT NULL DEFAULT 100 COMMENT '信誉分，默认100，最高100，最低0；跑腿员低于60暂停接单',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '账号状态：1-正常，0-禁用',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，记录更新时自动刷新',
@@ -53,7 +53,7 @@ CREATE TABLE `sys_user` (
     KEY `idx_sys_user_cert_status` (`cert_status`),
     CONSTRAINT `chk_sys_user_role` CHECK (`role` IN ('USER', 'RUNNER', 'ADMIN')),
     CONSTRAINT `chk_sys_user_cert_status` CHECK (`cert_status` IN (0, 1, 2, 3)),
-    CONSTRAINT `chk_sys_user_credit_score` CHECK (`credit_score` >= 0),
+    CONSTRAINT `chk_sys_user_credit_score` CHECK (`credit_score` BETWEEN 0 AND 100),
     CONSTRAINT `chk_sys_user_status` CHECK (`status` IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户表：存储普通用户、跑腿员和管理员的账号、角色、认证与信用信息';
 
@@ -92,6 +92,8 @@ CREATE TABLE `order_task` (
     `contact` VARCHAR(50) NOT NULL COMMENT '联系方式：联系人姓名、手机号或微信号',
     `waybill_photo` VARCHAR(255) DEFAULT NULL COMMENT '快递单/取件凭证照片 URL，来自图片上传接口',
     `delivery_photo` VARCHAR(255) DEFAULT NULL COMMENT '送达照片 URL，来自配送时上传的图片',
+    `publisher_confirm_time` DATETIME DEFAULT NULL COMMENT '发布方确认收货时间；发布方和跑腿员都确认后才算完成',
+    `runner_confirm_time` DATETIME DEFAULT NULL COMMENT '接单跑腿员确认送达时间；发布方和跑腿员都确认后才算完成',
     `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '订单状态：PENDING-待接单，ACCEPTED-已接单，DELIVERING-配送中，DONE-已完成待评价，REVIEWED-已评价，CANCELLED-已取消',
     `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，接单时通过version条件更新防止并发重复接单',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -110,13 +112,13 @@ CREATE TABLE `order_task` (
     CONSTRAINT `chk_order_task_status` CHECK (`status` IN ('PENDING', 'ACCEPTED', 'DELIVERING', 'DONE', 'REVIEWED', 'CANCELLED')),
     CONSTRAINT `chk_order_task_version` CHECK (`version` >= 0),
     CONSTRAINT `chk_order_task_runner_not_publisher` CHECK (`runner_id` IS NULL OR `runner_id` <> `publisher_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单主表：记录跑腿需求的发布者、接单者、赏金、地址、期望时间、凭证照片与订单状态';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单主表：记录跑腿需求的发布者、接单者、赏金、地址、期望时间、凭证照片、双方确认送达时间与订单状态';
 
 -- ============================================================================
 -- 4. 订单轨迹表 order_track
 -- 每次订单状态变化写入一条轨迹，形成订单进度时间线；
 -- from_status 表示变更前状态（发布订单时为 NULL），to_status 表示变更后状态；
--- operator_id 记录本次操作人，系统自动触发（如双方评价完成）时可为 NULL。
+-- operator_id 记录本次操作人，定时任务等系统自动触发时可为 NULL。
 -- ============================================================================
 CREATE TABLE `order_track` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '轨迹ID，主键，自增',
@@ -137,9 +139,8 @@ CREATE TABLE `order_track` (
 
 -- ============================================================================
 -- 5. 评价表 review
--- 订单完成后，发布者与接单跑腿员可以互相评价，因此一个订单最多两条评价：
---   USER_TO_RUNNER：发布者评价跑腿员；RUNNER_TO_USER：跑腿员评价发布者。
--- 唯一索引 uk_review_order_reviewer 保证同一评价人对同一订单只能评价一次。
+-- 订单双方确认完成后，仅由发布者对接单跑腿员进行单向评价，因此一个订单最多一条 USER_TO_RUNNER 评价；
+-- 不再允许跑腿员给发布方打分。唯一索引 uk_review_order_reviewer 保证同一评价人对同一订单只能评价一次。
 -- ============================================================================
 CREATE TABLE `review` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '评价ID，主键，自增',
@@ -148,7 +149,7 @@ CREATE TABLE `review` (
     `reviewee_id` BIGINT NOT NULL COMMENT '被评价人用户ID，外键关联sys_user.id',
     `score` TINYINT NOT NULL COMMENT '评分：1至5星，数值越高评价越好',
     `content` VARCHAR(500) DEFAULT NULL COMMENT '评价内容，可为空',
-    `role_type` VARCHAR(20) NOT NULL COMMENT '评价方向：USER_TO_RUNNER-发布者评跑腿员，RUNNER_TO_USER-跑腿员评发布者',
+    `role_type` VARCHAR(20) NOT NULL COMMENT '评价方向：USER_TO_RUNNER-发布者评跑腿员',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '评价时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_review_order_reviewer` (`order_id`, `reviewer_id`),
@@ -158,9 +159,9 @@ CREATE TABLE `review` (
     CONSTRAINT `fk_review_reviewer` FOREIGN KEY (`reviewer_id`) REFERENCES `sys_user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT `fk_review_reviewee` FOREIGN KEY (`reviewee_id`) REFERENCES `sys_user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT `chk_review_score` CHECK (`score` BETWEEN 1 AND 5),
-    CONSTRAINT `chk_review_role_type` CHECK (`role_type` IN ('USER_TO_RUNNER', 'RUNNER_TO_USER')),
+    CONSTRAINT `chk_review_role_type` CHECK (`role_type` = 'USER_TO_RUNNER'),
     CONSTRAINT `chk_review_not_self` CHECK (`reviewer_id` <> `reviewee_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='评价表：记录订单完成后发布者与跑腿员之间的双向评价';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='评价表：记录订单完成后发布者对跑腿员的单向评价';
 
 -- ============================================================================
 -- 初始化数据

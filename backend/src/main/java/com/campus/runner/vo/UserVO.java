@@ -34,7 +34,7 @@ public class UserVO {
     @Schema(description = "跑腿员认证状态：0 未认证、1 待审核、2 已通过、3 已驳回", example = "0")
     private Integer certStatus;
 
-    @Schema(description = "信用分，默认 100，最低 0", example = "100")
+    @Schema(description = "信誉分，默认 100，最高 100，最低 0；跑腿员低于 60 分暂停接单", example = "100")
     private Integer creditScore;
 
     @Schema(description = "账号状态：1 启用、0 禁用", example = "1")

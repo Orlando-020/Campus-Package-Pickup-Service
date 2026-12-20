@@ -45,6 +45,16 @@ public class OrderTask {
     private String deliveryPhoto;
 
     /**
+     * 发布方确认收货时间；未确认时为 null，双方都确认后订单才会变为 DONE。
+     */
+    private LocalDateTime publisherConfirmTime;
+
+    /**
+     * 接单跑腿员确认送达时间；未确认时为 null，双方都确认后订单才会变为 DONE。
+     */
+    private LocalDateTime runnerConfirmTime;
+
+    /**
      * 订单状态，MyBatis 默认按枚举名称与 VARCHAR 列互相转换。
      */
     private OrderStatus status;

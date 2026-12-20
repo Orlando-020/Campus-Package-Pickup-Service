@@ -82,7 +82,7 @@ export const useUserStore = defineStore('user', {
     },
 
     /**
-     * 查询并刷新当前用户信息（含角色、认证状态、信用分等）。
+     * 查询并刷新当前用户信息（含角色、认证状态、信誉分等）。
      */
     async getUserInfo() {
       const result = await getInfo()

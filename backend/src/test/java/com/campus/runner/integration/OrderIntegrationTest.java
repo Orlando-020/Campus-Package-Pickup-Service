@@ -134,6 +134,59 @@ class OrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @DisplayName("送达要双方确认：发布方确认收货且跑腿员确认送达后才变为 DONE")
+    void deliveringOrderShouldRequireBothPartiesConfirmation() throws Exception {
+        Session publisher = login("student", "student123");
+        Session runner = login("runner01", "runner123");
+
+        long publisherFirstOrderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+        expectOk(putJson("/api/order/" + publisherFirstOrderId + "/grab", runner.token(), null));
+        expectOk(putJson("/api/order/" + publisherFirstOrderId + "/deliver", runner.token(), null));
+
+        JsonNode publisherConfirmed = expectOk(putJson(
+                "/api/order/" + publisherFirstOrderId + "/confirm", publisher.token(), null));
+        assertThat(publisherConfirmed.path("status").asText()).isEqualTo("DELIVERING");
+        assertThat(publisherConfirmed.path("publisherConfirmTime").asText()).isNotBlank();
+        assertThat(publisherConfirmed.hasNonNull("runnerConfirmTime")).isFalse();
+        assertThat(orderStatus(publisherFirstOrderId)).isEqualTo("DELIVERING");
+
+        expectError(putJson("/api/order/" + publisherFirstOrderId + "/confirm", publisher.token(), null),
+                409, "您已确认收货");
+        assertThat(orderStatus(publisherFirstOrderId)).isEqualTo("DELIVERING");
+
+        JsonNode bothConfirmed = expectOk(putJson(
+                "/api/order/" + publisherFirstOrderId + "/confirm", runner.token(), null));
+        assertThat(bothConfirmed.path("status").asText()).isEqualTo("DONE");
+        assertThat(bothConfirmed.path("publisherConfirmTime").asText()).isNotBlank();
+        assertThat(bothConfirmed.path("runnerConfirmTime").asText()).isNotBlank();
+        assertThat(orderStatus(publisherFirstOrderId)).isEqualTo("DONE");
+        Integer completionTrackCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM order_track WHERE order_id = ? AND from_status = 'DELIVERING' "
+                        + "AND to_status = 'DONE' AND description = ?",
+                Integer.class, publisherFirstOrderId, "双方确认完成");
+        assertThat(completionTrackCount).isEqualTo(1);
+
+        // 反向顺序：跑腿员先确认送达，此时仍待发布方确认；发布方确认后才完成
+        long runnerFirstOrderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+        expectOk(putJson("/api/order/" + runnerFirstOrderId + "/grab", runner.token(), null));
+        expectOk(putJson("/api/order/" + runnerFirstOrderId + "/deliver", runner.token(), null));
+
+        JsonNode runnerConfirmed = expectOk(putJson(
+                "/api/order/" + runnerFirstOrderId + "/confirm", runner.token(), null));
+        assertThat(runnerConfirmed.path("status").asText()).isEqualTo("DELIVERING");
+        assertThat(runnerConfirmed.path("runnerConfirmTime").asText()).isNotBlank();
+        assertThat(runnerConfirmed.hasNonNull("publisherConfirmTime")).isFalse();
+        assertThat(orderStatus(runnerFirstOrderId)).isEqualTo("DELIVERING");
+
+        JsonNode publisherSecondConfirmed = expectOk(putJson(
+                "/api/order/" + runnerFirstOrderId + "/confirm", publisher.token(), null));
+        assertThat(publisherSecondConfirmed.path("status").asText()).isEqualTo("DONE");
+        assertThat(publisherSecondConfirmed.path("publisherConfirmTime").asText()).isNotBlank();
+        assertThat(publisherSecondConfirmed.path("runnerConfirmTime").asText()).isNotBlank();
+        assertThat(orderStatus(runnerFirstOrderId)).isEqualTo("DONE");
+    }
+
+    @Test
     @DisplayName("越权：A 用户取消或确认 B 用户发布的订单会被拒绝")
     void otherUserCannotCancelOrConfirmPublisherOrder() throws Exception {
         Session publisher = login("student", "student123");
@@ -151,7 +204,7 @@ class OrderIntegrationTest extends BaseIntegrationTest {
         assertThat(orderStatus(deliveringOrderId)).isEqualTo("DELIVERING");
 
         expectError(putJson("/api/order/" + deliveringOrderId + "/confirm", otherUser.token(), null),
-                403, "只能由发布者确认完成");
+                403, "只有订单发布方或接单跑腿员可以确认");
         assertThat(orderStatus(deliveringOrderId)).isEqualTo("DELIVERING");
     }
 }

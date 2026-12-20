@@ -7,7 +7,8 @@
     <!-- order_task 基础 CRUD；status 为 OrderStatus 枚举，MyBatis 默认按枚举名称存取 VARCHAR -->
     <sql id="BaseColumnList">
         id, order_no, task_type_id, publisher_id, runner_id, reward, pickup_addr, delivery_addr,
-        expect_time, remark, contact, waybill_photo, delivery_photo, status, version, create_time, update_time
+        expect_time, remark, contact, waybill_photo, delivery_photo, publisher_confirm_time, runner_confirm_time,
+        status, version, create_time, update_time
     </sql>
 
     <insert id="insert" parameterType="OrderTask" useGeneratedKeys="true" keyProperty="id">
@@ -25,6 +26,8 @@
             <if test="contact != null">contact,</if>
             <if test="waybillPhoto != null">waybill_photo,</if>
             <if test="deliveryPhoto != null">delivery_photo,</if>
+            <if test="publisherConfirmTime != null">publisher_confirm_time,</if>
+            <if test="runnerConfirmTime != null">runner_confirm_time,</if>
             <if test="status != null">status,</if>
             <if test="version != null">version,</if>
         </trim>
@@ -41,6 +44,8 @@
             <if test="contact != null">#{contact},</if>
             <if test="waybillPhoto != null">#{waybillPhoto},</if>
             <if test="deliveryPhoto != null">#{deliveryPhoto},</if>
+            <if test="publisherConfirmTime != null">#{publisherConfirmTime},</if>
+            <if test="runnerConfirmTime != null">#{runnerConfirmTime},</if>
             <if test="status != null">#{status},</if>
             <if test="version != null">#{version},</if>
         </trim>
@@ -76,6 +81,8 @@
             <if test="contact != null">contact = #{contact},</if>
             <if test="waybillPhoto != null">waybill_photo = #{waybillPhoto},</if>
             <if test="deliveryPhoto != null">delivery_photo = #{deliveryPhoto},</if>
+            <if test="publisherConfirmTime != null">publisher_confirm_time = #{publisherConfirmTime},</if>
+            <if test="runnerConfirmTime != null">runner_confirm_time = #{runnerConfirmTime},</if>
             <if test="status != null">status = #{status},</if>
             <if test="version != null">version = #{version},</if>
             update_time = CURRENT_TIMESTAMP

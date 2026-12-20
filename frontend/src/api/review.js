@@ -1,7 +1,7 @@
 import request from '@/utils/request'
 
 /**
- * 提交订单评价。
+ * 发布方提交对跑腿员的评价；评价后订单进入 REVIEWED。
  * @param {{ order_id: number, score: number, content?: string }} data
  */
 export function submitReview(data) {
@@ -9,7 +9,7 @@ export function submitReview(data) {
 }
 
 /**
- * 查询某订单的双向评价。
+ * 查询某订单的评价（当前业务为发布方评价跑腿员）。
  */
 export function getOrderReviews(orderId) {
   return request.get(`/api/review/order/${orderId}`)

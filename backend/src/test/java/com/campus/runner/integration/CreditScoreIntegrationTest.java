@@ -13,7 +13,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DisplayName("信用分规则与任务大厅展示集成测试")
+@DisplayName("信誉分规则与任务大厅展示集成测试")
 class CreditScoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -23,7 +23,7 @@ class CreditScoreIntegrationTest extends BaseIntegrationTest {
     private long graceMinutes;
 
     @Test
-    @DisplayName("发布方取消订单按状态扣分，任务大厅展示扣分后的发布者信用分")
+    @DisplayName("发布方取消订单按状态扣分，任务大厅展示扣分后的发布者信誉分")
     void manualCancelShouldDeductCreditAndHallShouldExposePublisherCreditScore() throws Exception {
         Session publisher = login("student", "student123");
         Session runner = login("runner01", "runner123");
@@ -79,6 +79,25 @@ class CreditScoreIntegrationTest extends BaseIntegrationTest {
         assertThat(orderTimeoutService.cancelExpiredOrders()).isZero();
         assertThat(creditScore("student")).isEqualTo(96);
         assertThat(creditScore("runner01")).isEqualTo(95);
+    }
+
+    @Test
+    @DisplayName("跑腿员信誉分低于 60 不能抢单，达到 60 可正常抢单")
+    void runnerBelowSixtyShouldNotGrabOrders() throws Exception {
+        Session publisher = login("student", "student123");
+        Session runner = login("runner01", "runner123");
+        long orderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+        jdbcTemplate.update("UPDATE sys_user SET credit_score = 59 WHERE username = 'runner01'");
+
+        expectError(putJson("/api/order/" + orderId + "/grab", runner.token(), null),
+                403, "信誉分低于 60");
+        assertThat(orderStatus(orderId)).isEqualTo("PENDING");
+        assertThat(creditScore("runner01")).isEqualTo(59);
+
+        jdbcTemplate.update("UPDATE sys_user SET credit_score = 60 WHERE username = 'runner01'");
+        JsonNode grabbed = expectOk(putJson("/api/order/" + orderId + "/grab", runner.token(), null));
+        assertThat(grabbed.path("status").asText()).isEqualTo("ACCEPTED");
+        assertThat(grabbed.path("runnerId").asLong()).isEqualTo(runner.userId());
     }
 
     private void setExpectTime(long orderId, LocalDateTime expectTime) {

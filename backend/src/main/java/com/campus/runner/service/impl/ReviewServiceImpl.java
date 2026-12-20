@@ -28,8 +28,9 @@ import java.util.Map;
 /**
  * 订单评价业务实现。
  *
- * <p>评价创建在一个事务中完成：锁定订单行 → 校验参与者与状态 → 防重复评价 → 写评价 →
- * 调整被评人信用分 → 双方均评价后把订单置为 REVIEWED 并写入轨迹。
+ * <p>仅订单发布方可以对接单跑腿员进行评价；评价创建在一个事务中完成：
+ * 锁定订单行 → 校验发布方与状态 → 防重复评价 → 写评价 → 调整被评跑腿员信誉分 →
+ * 把订单置为 REVIEWED 并写入轨迹。跑腿员不能给发布方打分，发布方信誉分不因评价变化。
  */
 @Service
 @RequiredArgsConstructor
@@ -37,9 +38,7 @@ public class ReviewServiceImpl implements ReviewService {
 
     private static final int STATUS_NORMAL = 1;
     private static final int MAX_CONTENT_LENGTH = 500;
-    private static final int REVIEWS_FOR_BOTH_SIDES = 2;
     private static final String ROLE_TYPE_USER_TO_RUNNER = "USER_TO_RUNNER";
-    private static final String ROLE_TYPE_RUNNER_TO_USER = "RUNNER_TO_USER";
 
     private final ReviewMapper reviewMapper;
     private final OrderTaskMapper orderTaskMapper;
@@ -68,32 +67,22 @@ public class ReviewServiceImpl implements ReviewService {
         requireActiveUser(userId);
         Long orderId = request.getOrderId();
 
-        // 锁定订单行，串行化同一订单的双向评价，避免并发评价时订单状态漏更新
+        // 锁定订单行，避免重复评价或与订单状态更新并发导致脏写
         OrderTask order = orderTaskMapper.selectByIdForUpdate(orderId);
         if (order == null) {
             throw new BizException(ResultCode.NOT_FOUND, "订单不存在");
         }
 
-        boolean publisher = userId.equals(order.getPublisherId());
-        boolean runner = order.getRunnerId() != null && order.getRunnerId().equals(userId);
-        if (!publisher && !runner) {
-            throw new BizException(ResultCode.FORBIDDEN, "仅订单参与者可以评价");
+        // 评价权限仅属于发布方；接单跑腿员和其他用户均不可评价发布方
+        if (!userId.equals(order.getPublisherId())) {
+            throw new BizException(ResultCode.FORBIDDEN, "仅发布方可以评价接单跑腿员");
         }
         if (order.getStatus() != OrderStatus.DONE) {
             throw new BizException(ResultCode.CONFLICT, "仅已完成待评价（DONE）状态的订单可以评价");
         }
-
-        Long revieweeId;
-        String roleType;
-        if (publisher) {
-            if (order.getRunnerId() == null) {
-                throw new BizException(ResultCode.CONFLICT, "订单缺少接单跑腿员，无法评价");
-            }
-            revieweeId = order.getRunnerId();
-            roleType = ROLE_TYPE_USER_TO_RUNNER;
-        } else {
-            revieweeId = order.getPublisherId();
-            roleType = ROLE_TYPE_RUNNER_TO_USER;
+        Long revieweeId = order.getRunnerId();
+        if (revieweeId == null) {
+            throw new BizException(ResultCode.CONFLICT, "订单缺少接单跑腿员，无法评价");
         }
 
         if (reviewMapper.selectByOrderAndReviewer(orderId, userId) != null) {
@@ -106,7 +95,7 @@ public class ReviewServiceImpl implements ReviewService {
         review.setRevieweeId(revieweeId);
         review.setScore(request.getScore());
         review.setContent(content);
-        review.setRoleType(roleType);
+        review.setRoleType(ROLE_TYPE_USER_TO_RUNNER);
         try {
             reviewMapper.insert(review);
         } catch (DuplicateKeyException exception) {
@@ -114,19 +103,17 @@ public class ReviewServiceImpl implements ReviewService {
             throw new BizException(ResultCode.CONFLICT, "您已评价过该订单，不能重复评价");
         }
 
-        // 被评人信用分规则（score - 3）统一由 CreditScoreService 处理
+        // 仅被评价的跑腿员按 score - 3 调整信誉分，发布方信誉分不受评价影响
         creditScoreService.applyReviewCredit(revieweeId, request.getScore());
 
-        List<Review> orderReviews = reviewMapper.selectByOrderId(orderId);
-        if (orderReviews.size() == REVIEWS_FOR_BOTH_SIDES) {
-            OrderTask patch = new OrderTask();
-            patch.setId(orderId);
-            patch.setStatus(OrderStatus.REVIEWED);
-            if (orderTaskMapper.updateById(patch) == 0) {
-                throw new BizException(ResultCode.CONFLICT, "订单状态更新失败，请刷新后重试");
-            }
-            orderTrackService.recordTrack(orderId, OrderStatus.DONE, OrderStatus.REVIEWED, "双方评价完成");
+        // 当前仅发布方评价跑腿员，一条评价即完成本订单的评价闭环
+        OrderTask patch = new OrderTask();
+        patch.setId(orderId);
+        patch.setStatus(OrderStatus.REVIEWED);
+        if (orderTaskMapper.updateById(patch) == 0) {
+            throw new BizException(ResultCode.CONFLICT, "订单状态更新失败，请刷新后重试");
         }
+        orderTrackService.recordTrack(orderId, OrderStatus.DONE, OrderStatus.REVIEWED, "发布方评价完成");
 
         Review saved = reviewMapper.selectById(review.getId());
         SysUser reviewer = sysUserMapper.selectById(userId);
