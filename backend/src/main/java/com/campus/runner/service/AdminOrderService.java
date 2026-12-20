@@ -1,6 +1,8 @@
 package com.campus.runner.service;
 
 import com.campus.runner.common.PageResult;
+import com.campus.runner.dto.AdminOrderStatusRequest;
+import com.campus.runner.vo.OrderDetailVO;
 import com.campus.runner.vo.OrderListVO;
 
 /**
@@ -17,4 +19,10 @@ public interface AdminOrderService {
      */
     PageResult<OrderListVO> listOrders(String status, String startTime, String endTime,
                                        int pageNum, int pageSize);
+
+    /**
+     * 管理员更改订单状态：允许调整为任意有效状态（不受普通用户状态机限制），
+     * 记录管理员操作轨迹并返回更新后的订单详情。
+     */
+    OrderDetailVO updateOrderStatus(Long adminId, Long orderId, AdminOrderStatusRequest request);
 }

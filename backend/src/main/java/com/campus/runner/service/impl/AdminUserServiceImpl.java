@@ -85,6 +85,9 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (adminId != null && adminId.equals(userId) && !ROLE_ADMIN.equals(targetRole)) {
             throw new BizException(ResultCode.BAD_REQUEST, "不能修改当前登录管理员自己的角色");
         }
+        if (ROLE_RUNNER.equals(targetRole) && !StringUtils.hasText(target.getPhone())) {
+            throw new BizException(ResultCode.BAD_REQUEST, "该用户未提供电话，不能设为跑腿员");
+        }
 
         SysUser patch = new SysUser();
         patch.setId(userId);

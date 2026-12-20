@@ -3,14 +3,17 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
+import ContactAdminDialog from '@/components/ContactAdminDialog.vue'
 import { applyRunner as applyRunnerApi } from '@/api/user'
 import { useUserStore } from '@/stores/user'
+import { askRunnerPhone } from '@/utils/runnerApply'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
 const profileVisible = ref(false)
+const contactDialogVisible = ref(false)
 const applying = ref(false)
 
 const activeMenu = computed(() => {
@@ -54,9 +57,13 @@ async function handleApplyRunner() {
   if (!canApplyRunner.value || applying.value) {
     return
   }
+  const phone = await askRunnerPhone(userStore)
+  if (!phone) {
+    return
+  }
   applying.value = true
   try {
-    await applyRunnerApi()
+    await applyRunnerApi({ phone })
     await userStore.getUserInfo()
     ElMessage.success('跑腿员申请已提交，请等待管理员审核')
   } catch {
@@ -71,6 +78,8 @@ function handleCommand(command) {
     profileVisible.value = true
   } else if (command === 'me') {
     router.push('/me')
+  } else if (command === 'contactAdmin') {
+    contactDialogVisible.value = true
   } else if (command === 'applyRunner') {
     handleApplyRunner()
   } else if (command === 'logout') {
@@ -149,6 +158,10 @@ function handleCommand(command) {
                   <el-icon><User /></el-icon>
                   我的
                 </el-dropdown-item>
+                <el-dropdown-item v-if="!userStore.isAdmin" command="contactAdmin">
+                  <el-icon><ChatDotRound /></el-icon>
+                  联系管理员
+                </el-dropdown-item>
                 <el-dropdown-item command="logout" divided>
                   <el-icon><SwitchButton /></el-icon>
                   退出
@@ -192,6 +205,7 @@ function handleCommand(command) {
         <el-button type="primary" @click="profileVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+    <ContactAdminDialog v-model="contactDialogVisible" />
   </el-container>
 </template>
 

@@ -1,8 +1,9 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 
-import { getAdminOrders } from '@/api/admin'
+import { getAdminOrders, updateAdminOrderStatus } from '@/api/admin'
 import { ORDER_STATUS_OPTIONS, getOrderStatusMeta } from '@/utils/dict'
 
 const router = useRouter()
@@ -14,6 +15,10 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(10)
 const loading = ref(false)
+const statusDialogVisible = ref(false)
+const editingRow = ref(null)
+const targetStatus = ref('')
+const updatingStatus = ref(false)
 
 async function loadOrders() {
   loading.value = true
@@ -66,6 +71,37 @@ function handleSizeChange(size) {
 
 function viewDetail(id) {
   router.push(`/order/${id}`)
+}
+
+function openStatusDialog(row) {
+  editingRow.value = row
+  targetStatus.value = row.status
+  statusDialogVisible.value = true
+}
+
+async function submitStatusChange() {
+  if (!editingRow.value || updatingStatus.value) {
+    return
+  }
+  if (!targetStatus.value) {
+    ElMessage.warning('请选择目标状态')
+    return
+  }
+  if (targetStatus.value === editingRow.value.status) {
+    ElMessage.info('订单状态未发生变化')
+    return
+  }
+  updatingStatus.value = true
+  try {
+    await updateAdminOrderStatus(editingRow.value.id, { status: targetStatus.value })
+    ElMessage.success(`订单状态已调整为“${getOrderStatusMeta(targetStatus.value).label}”`)
+    statusDialogVisible.value = false
+    await loadOrders()
+  } catch {
+    // request.js 已统一提示错误
+  } finally {
+    updatingStatus.value = false
+  }
 }
 
 onMounted(loadOrders)
@@ -144,9 +180,10 @@ onMounted(loadOrders)
             </template>
           </el-table-column>
           <el-table-column prop="createTime" label="下单时间" min-width="165" />
-          <el-table-column label="操作" width="100" fixed="right">
+          <el-table-column label="操作" width="145" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click="viewDetail(row.id)">查看详情</el-button>
+              <el-button link type="primary" @click="viewDetail(row.id)">查看</el-button>
+              <el-button link type="warning" @click="openStatusDialog(row)">改状态</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -165,6 +202,48 @@ onMounted(loadOrders)
         </div>
       </template>
     </el-card>
+
+    <el-dialog
+      v-model="statusDialogVisible"
+      title="更改订单状态"
+      width="490px"
+      align-center
+      :close-on-click-modal="false"
+    >
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="管理员可强制修改订单状态，不受普通状态流转限制；变更会写入管理员操作的订单轨迹。"
+      />
+      <el-descriptions v-if="editingRow" :column="1" border style="margin-top: 14px">
+        <el-descriptions-item label="订单号">{{ editingRow.orderNo }}</el-descriptions-item>
+        <el-descriptions-item label="当前状态">
+          {{ getOrderStatusMeta(editingRow.status).label }}（{{ editingRow.status }}）
+        </el-descriptions-item>
+      </el-descriptions>
+      <el-form label-width="90px" style="margin-top: 16px">
+        <el-form-item label="目标状态">
+          <el-select v-model="targetStatus" style="width: 100%">
+            <el-option
+              v-for="option in ORDER_STATUS_OPTIONS"
+              :key="option.value"
+              :label="`${option.label}（${option.value}）`"
+              :value="option.value"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <p class="status-tip">
+        设为 DONE 或 REVIEWED 时会自动补齐双方确认时间；不会自动生成评价或修改信誉分。
+      </p>
+      <template #footer>
+        <el-button :disabled="updatingStatus" @click="statusDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="updatingStatus" @click="submitStatusChange">
+          确认修改
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -198,5 +277,12 @@ onMounted(loadOrders)
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.status-tip {
+  margin: 12px 0 0 90px;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

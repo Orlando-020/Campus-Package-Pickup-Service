@@ -34,7 +34,8 @@ class OpenApiIntegrationTest extends BaseIntegrationTest {
             "getOrderDetail", "createReview", "listOrderReviews", "adminListUsers",
             "adminUpdateUserStatus", "adminUpdateUserRole", "adminListPendingRunners",
             "adminAuditRunner", "adminListOrders", "statsOverview", "statsTaskTypeDist",
-            "statsDailyOrders", "statsRunnerRank");
+            "statsDailyOrders", "statsRunnerRank", "createContactMessage", "listMyContactMessages",
+            "adminListContactMessages", "adminReplyContactMessage", "adminUpdateOrderStatus");
 
     @Test
     @DisplayName("OpenAPI JSON 应包含全部接口、接口注解、统一响应模型和 JWT 安全方案")
@@ -50,7 +51,7 @@ class OpenApiIntegrationTest extends BaseIntegrationTest {
         assertThat(doc.path("paths").size()).isGreaterThan(0);
 
         Map<String, JsonNode> operations = collectOperations(doc);
-        assertThat(operations).hasSize(31);
+        assertThat(operations).hasSize(36);
         assertThat(operations.keySet()).containsExactlyInAnyOrderElementsOf(EXPECTED_OPERATION_IDS);
         doc.path("paths").fieldNames().forEachRemaining(path -> {
             assertThat(path).startsWith("/api/");

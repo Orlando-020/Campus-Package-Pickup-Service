@@ -82,6 +82,12 @@ const routes = [
         component: () => import('@/views/admin/OrderOverview.vue'),
         meta: { title: '订单总览', requiresAdmin: true },
       },
+      {
+        path: 'contacts',
+        name: 'AdminContacts',
+        component: () => import('@/views/admin/ContactMessages.vue'),
+        meta: { title: '联系消息', requiresAdmin: true },
+      },
     ],
   },
   {

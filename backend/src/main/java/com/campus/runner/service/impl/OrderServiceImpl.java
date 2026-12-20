@@ -204,7 +204,7 @@ public class OrderServiceImpl implements OrderService {
         boolean publisherConfirmed = order.getPublisherConfirmTime() != null;
         boolean runnerConfirmed = order.getRunnerConfirmTime() != null;
         if (publisher && publisherConfirmed) {
-            throw new BizException(ResultCode.CONFLICT, "您已确认收货，请等待跑腿员确认送达");
+            throw new BizException(ResultCode.CONFLICT, "您已确认收货，无需重复确认");
         }
         if (runner && runnerConfirmed) {
             throw new BizException(ResultCode.CONFLICT, "您已确认送达，请等待发布方确认收货");
@@ -216,6 +216,12 @@ public class OrderServiceImpl implements OrderService {
         if (publisher) {
             patch.setPublisherConfirmTime(now);
             publisherConfirmed = true;
+            if (!runnerConfirmed) {
+                // 发布方先于接单方确认收货时，系统默认配送已送达并补记接单方确认时间，
+                // 订单直接进入 DONE；若跑腿员先确认送达，仍需等待发布方确认收货。
+                patch.setRunnerConfirmTime(now);
+                runnerConfirmed = true;
+            }
         } else {
             patch.setRunnerConfirmTime(now);
             runnerConfirmed = true;
@@ -228,7 +234,10 @@ public class OrderServiceImpl implements OrderService {
             throw new BizException(ResultCode.CONFLICT, "订单状态更新失败，请刷新后重试");
         }
         if (bothConfirmed) {
-            orderTrackService.recordTrack(orderId, from, OrderStatus.DONE, "双方确认完成");
+            String description = publisher && order.getRunnerConfirmTime() == null
+                    ? "发布方确认收货，默认送达完成"
+                    : "双方确认完成";
+            orderTrackService.recordTrack(orderId, from, OrderStatus.DONE, description);
         }
         return buildDetail(getRequiredOrder(orderId));
     }

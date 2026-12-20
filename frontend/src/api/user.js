@@ -24,10 +24,11 @@ export function getInfo() {
 }
 
 /**
- * 普通用户提交跑腿员认证申请。
+ * 普通用户提交跑腿员认证申请；申请必须有联系电话，可传 phone 或在资料中已有电话。
+ * @param {{ phone?: string }} data
  */
-export function applyRunner() {
-  return request.post('/api/user/runner/apply')
+export function applyRunner(data = {}) {
+  return request.post('/api/user/runner/apply', data)
 }
 
 /**

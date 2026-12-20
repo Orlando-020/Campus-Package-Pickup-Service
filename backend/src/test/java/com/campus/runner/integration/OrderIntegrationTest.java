@@ -91,12 +91,12 @@ class OrderIntegrationTest extends BaseIntegrationTest {
         JsonNode deliveringHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", runner.token()));
         assertThat(deliveringHall.path("list").get(0).path("status").asText()).isEqualTo("DELIVERING");
 
-        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
-        JsonNode afterPublisherConfirm = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
-        assertThat(afterPublisherConfirm.path("total").asLong()).isEqualTo(1);
-        assertThat(afterPublisherConfirm.path("list").get(0).path("status").asText()).isEqualTo("DELIVERING");
-
         expectOk(putJson("/api/order/" + orderId + "/confirm", runner.token(), null));
+        JsonNode afterRunnerConfirm = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
+        assertThat(afterRunnerConfirm.path("total").asLong()).isEqualTo(1);
+        assertThat(afterRunnerConfirm.path("list").get(0).path("status").asText()).isEqualTo("DELIVERING");
+
+        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
         JsonNode completedHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
         assertThat(completedHall.path("total").asLong()).isZero();
         assertThat(completedHall.path("list").size()).isZero();
@@ -195,7 +195,7 @@ class OrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("送达要双方确认：发布方确认收货且跑腿员确认送达后才变为 DONE")
+    @DisplayName("发布方先确认收货即默认送达并 DONE；跑腿员先确认送达仍需发布方确认")
     void deliveringOrderShouldRequireBothPartiesConfirmation() throws Exception {
         Session publisher = login("student", "student123");
         Session runner = login("runner01", "runner123");
@@ -206,26 +206,23 @@ class OrderIntegrationTest extends BaseIntegrationTest {
 
         JsonNode publisherConfirmed = expectOk(putJson(
                 "/api/order/" + publisherFirstOrderId + "/confirm", publisher.token(), null));
-        assertThat(publisherConfirmed.path("status").asText()).isEqualTo("DELIVERING");
+        assertThat(publisherConfirmed.path("status").asText()).isEqualTo("DONE");
         assertThat(publisherConfirmed.path("publisherConfirmTime").asText()).isNotBlank();
-        assertThat(publisherConfirmed.hasNonNull("runnerConfirmTime")).isFalse();
-        assertThat(orderStatus(publisherFirstOrderId)).isEqualTo("DELIVERING");
-
-        expectError(putJson("/api/order/" + publisherFirstOrderId + "/confirm", publisher.token(), null),
-                409, "您已确认收货");
-        assertThat(orderStatus(publisherFirstOrderId)).isEqualTo("DELIVERING");
-
-        JsonNode bothConfirmed = expectOk(putJson(
-                "/api/order/" + publisherFirstOrderId + "/confirm", runner.token(), null));
-        assertThat(bothConfirmed.path("status").asText()).isEqualTo("DONE");
-        assertThat(bothConfirmed.path("publisherConfirmTime").asText()).isNotBlank();
-        assertThat(bothConfirmed.path("runnerConfirmTime").asText()).isNotBlank();
+        assertThat(publisherConfirmed.path("runnerConfirmTime").asText()).isNotBlank();
+        assertThat(publisherConfirmed.path("runnerConfirmTime").asText())
+                .isEqualTo(publisherConfirmed.path("publisherConfirmTime").asText());
         assertThat(orderStatus(publisherFirstOrderId)).isEqualTo("DONE");
-        Integer completionTrackCount = jdbcTemplate.queryForObject(
+        Integer defaultDeliveryTrackCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM order_track WHERE order_id = ? AND from_status = 'DELIVERING' "
                         + "AND to_status = 'DONE' AND description = ?",
-                Integer.class, publisherFirstOrderId, "双方确认完成");
-        assertThat(completionTrackCount).isEqualTo(1);
+                Integer.class, publisherFirstOrderId, "发布方确认收货，默认送达完成");
+        assertThat(defaultDeliveryTrackCount).isEqualTo(1);
+
+        expectError(putJson("/api/order/" + publisherFirstOrderId + "/confirm", publisher.token(), null),
+                409, "当前订单状态不允许确认完成");
+        expectError(putJson("/api/order/" + publisherFirstOrderId + "/confirm", runner.token(), null),
+                409, "当前订单状态不允许确认完成");
+        assertThat(orderStatus(publisherFirstOrderId)).isEqualTo("DONE");
 
         // 反向顺序：跑腿员先确认送达，此时仍待发布方确认；发布方确认后才完成
         long runnerFirstOrderId = publishDefaultOrder(publisher.token()).path("id").asLong();
@@ -239,12 +236,20 @@ class OrderIntegrationTest extends BaseIntegrationTest {
         assertThat(runnerConfirmed.hasNonNull("publisherConfirmTime")).isFalse();
         assertThat(orderStatus(runnerFirstOrderId)).isEqualTo("DELIVERING");
 
+        expectError(putJson("/api/order/" + runnerFirstOrderId + "/confirm", runner.token(), null),
+                409, "您已确认送达");
+
         JsonNode publisherSecondConfirmed = expectOk(putJson(
                 "/api/order/" + runnerFirstOrderId + "/confirm", publisher.token(), null));
         assertThat(publisherSecondConfirmed.path("status").asText()).isEqualTo("DONE");
         assertThat(publisherSecondConfirmed.path("publisherConfirmTime").asText()).isNotBlank();
         assertThat(publisherSecondConfirmed.path("runnerConfirmTime").asText()).isNotBlank();
         assertThat(orderStatus(runnerFirstOrderId)).isEqualTo("DONE");
+        Integer completionTrackCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM order_track WHERE order_id = ? AND from_status = 'DELIVERING' "
+                        + "AND to_status = 'DONE' AND description = ?",
+                Integer.class, runnerFirstOrderId, "双方确认完成");
+        assertThat(completionTrackCount).isEqualTo(1);
     }
 
     @Test

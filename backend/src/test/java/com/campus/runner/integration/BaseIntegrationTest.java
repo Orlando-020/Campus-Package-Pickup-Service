@@ -68,6 +68,7 @@ abstract class BaseIntegrationTest {
     @BeforeEach
     void resetDatabase() {
         sliderCaptchaService.clearForTests();
+        jdbcTemplate.update("DELETE FROM contact_message");
         jdbcTemplate.update("DELETE FROM review");
         jdbcTemplate.update("DELETE FROM order_track");
         jdbcTemplate.update("DELETE FROM order_task");

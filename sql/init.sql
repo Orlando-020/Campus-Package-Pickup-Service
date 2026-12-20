@@ -4,12 +4,13 @@
 -- 字符集：utf8mb4    存储引擎：InnoDB
 --
 -- 使用说明：
---   1. 本脚本会先删除并重建 5 张业务表，再写入初始数据，方便课程演示反复初始化；
---      重复执行会清空这 5 张表中已有的数据，请勿在有重要数据的库上直接执行。
+--   1. 本脚本会先删除并重建 6 张业务表，再写入初始数据，方便课程演示反复初始化；
+--      重复执行会清空这 6 张表中已有的数据，请勿在有重要数据的库上直接执行。
 --   2. 预置账号的明文密码仅用于课程演示，password 字段保存的是 BCrypt 密文，
 --      部署到真实环境前必须修改密码。
 --   3. 外键策略：用户、任务类型被订单引用时不允许物理删除（RESTRICT）；
---      删除订单时其轨迹、评价随之删除（CASCADE）；轨迹操作人被删除时置空（SET NULL）。
+--      删除订单时其轨迹、评价、订单联系消息随之删除（CASCADE）；轨迹操作人被删除时置空（SET NULL）；
+--      注销账户时由服务端先删除相关订单/评价/联系消息，再物理删除用户行。
 -- ============================================================================
 
 -- 创建数据库（若不存在）并切换到该数据库
@@ -23,6 +24,7 @@ USE campus_runner;
 SET NAMES utf8mb4;
 
 -- 按外键依赖的逆序删表：先删子表，再删父表
+DROP TABLE IF EXISTS `contact_message`;
 DROP TABLE IF EXISTS `review`;
 DROP TABLE IF EXISTS `order_track`;
 DROP TABLE IF EXISTS `order_task`;
@@ -45,8 +47,6 @@ CREATE TABLE `sys_user` (
     `cert_status` TINYINT NOT NULL DEFAULT 0 COMMENT '跑腿员认证状态：0-未认证，1-待审核，2-已通过，3-已驳回',
     `credit_score` INT NOT NULL DEFAULT 100 COMMENT '信誉分，默认100，最高100，最低0；跑腿员低于60暂停接单',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '账号状态：1-正常，0-禁用',
-    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '是否已注销：0-正常，1-已注销（账号已匿名化）',
-    `deleted_at` DATETIME DEFAULT NULL COMMENT '账号注销时间',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，记录更新时自动刷新',
     PRIMARY KEY (`id`),
@@ -56,8 +56,7 @@ CREATE TABLE `sys_user` (
     CONSTRAINT `chk_sys_user_role` CHECK (`role` IN ('USER', 'RUNNER', 'ADMIN')),
     CONSTRAINT `chk_sys_user_cert_status` CHECK (`cert_status` IN (0, 1, 2, 3)),
     CONSTRAINT `chk_sys_user_credit_score` CHECK (`credit_score` BETWEEN 0 AND 100),
-    CONSTRAINT `chk_sys_user_status` CHECK (`status` IN (0, 1)),
-    CONSTRAINT `chk_sys_user_deleted` CHECK (`deleted` IN (0, 1))
+    CONSTRAINT `chk_sys_user_status` CHECK (`status` IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户表：存储普通用户、跑腿员和管理员的账号、角色、认证与信用信息';
 
 -- ============================================================================
@@ -167,6 +166,32 @@ CREATE TABLE `review` (
     CONSTRAINT `chk_review_anonymous` CHECK (`anonymous` IN (0, 1)),
     CONSTRAINT `chk_review_not_self` CHECK (`reviewer_id` <> `reviewee_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='评价表：记录订单完成后发布者对跑腿员的单向评价';
+
+-- ============================================================================
+-- 6. 联系管理员消息表 contact_message
+-- 发布方或接单方可以就自己参与的订单（order_id 可为空）向管理员留言；
+-- 管理员回复后 status 变为 REPLIED，并记录 replied_by、replied_at、reply。
+-- 用户注销、订单删除时消息级联删除；回复管理员被删除时仅将 replied_by 置空。
+-- ============================================================================
+CREATE TABLE `contact_message` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '联系消息ID，主键，自增',
+    `user_id` BIGINT NOT NULL COMMENT '留言用户ID，发布方或接单跑腿员',
+    `order_id` BIGINT DEFAULT NULL COMMENT '关联订单ID，可为空（一般咨询）',
+    `content` VARCHAR(500) NOT NULL COMMENT '留言内容',
+    `reply` VARCHAR(500) DEFAULT NULL COMMENT '管理员回复内容',
+    `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '处理状态：PENDING-待回复，REPLIED-已回复',
+    `replied_by` BIGINT DEFAULT NULL COMMENT '回复管理员用户ID',
+    `replied_at` DATETIME DEFAULT NULL COMMENT '管理员回复时间',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '留言时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_contact_user_id` (`user_id`),
+    KEY `idx_contact_order_id` (`order_id`),
+    KEY `idx_contact_status` (`status`),
+    CONSTRAINT `fk_contact_user` FOREIGN KEY (`user_id`) REFERENCES `sys_user` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT `fk_contact_order` FOREIGN KEY (`order_id`) REFERENCES `order_task` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT `fk_contact_replied_by` FOREIGN KEY (`replied_by`) REFERENCES `sys_user` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+    CONSTRAINT `chk_contact_status` CHECK (`status` IN ('PENDING', 'REPLIED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='联系管理员消息表：发布方/接单方留言及管理员回复';
 
 -- ============================================================================
 -- 初始化数据

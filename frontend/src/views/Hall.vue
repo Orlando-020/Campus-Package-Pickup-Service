@@ -8,6 +8,7 @@ import { getHallOrders, grabOrder } from '@/api/order'
 import { getTaskTypeList } from '@/api/taskType'
 import { useUserStore } from '@/stores/user'
 import { getOrderStatusMeta } from '@/utils/dict'
+import { askRunnerPhone } from '@/utils/runnerApply'
 
 const userStore = useUserStore()
 const router = useRouter()
@@ -165,9 +166,13 @@ async function handleApplyRunner() {
   if (!canApplyRunner.value || applying.value) {
     return
   }
+  const phone = await askRunnerPhone(userStore)
+  if (!phone) {
+    return
+  }
   applying.value = true
   try {
-    await applyRunnerApi()
+    await applyRunnerApi({ phone })
     await userStore.getUserInfo()
     ElMessage.success('跑腿员申请已提交，请等待管理员审核')
   } catch {

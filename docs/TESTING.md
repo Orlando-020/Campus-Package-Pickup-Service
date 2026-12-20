@@ -1,14 +1,14 @@
 # 校园跑腿代取平台测试说明
 
-> 测试日期：2026-12-15（历史接口回归）；最近更新：2026-12-20（任务大厅接单后保留任务信息且完成后退出、双方确认送达、发布方匿名评价、信誉分规则、密码强度提示、滑动验证码、修改密码与注销账户，全量自动化回归 64/64 通过）。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT、Knife4j 5.0.0 + springdoc 2.10.2。
+> 测试日期：2026-12-15（历史接口回归）；最近更新：2026-12-20（任务大厅接单后保留任务信息且完成后退出、确认送达新规则、发布方匿名评价、管理员改订单状态、跑腿员申请电话与审核驳回、联系管理员、注销物理删除，全量自动化回归 72/72 通过）。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT、Knife4j 5.0.0 + springdoc 2.10.2。
 
 ## 1. 测试范围与结果摘要
 
 | 测试层次 | 范围 | 结果 |
 | --- | --- | --- |
-| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 36 个集成测试通过 |
+| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 44 个集成测试通过 |
 | 原有后端单元测试 | Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML | 28 个测试通过 |
-| 完整后端测试套件 | `mvn test` / `mvn clean package` | **64 个测试通过** |
+| 完整后端测试套件 | `mvn test` / `mvn clean package` | **72 个测试通过** |
 | 真实 MySQL 接口回归（2026-12-15 历史轮次） | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷（旧规则记录） |
 
 本轮功能回归以真实 MySQL 上的 HTTP 接口测试为主；前端页面未进行浏览器人工点击回归（本轮未新增前端自动化测试）。
@@ -21,15 +21,17 @@
 >
 > 2026-12-15 补充：新增信誉分规则后，`CreditScoreIntegrationTest` 覆盖取消/超时扣分与大厅 `publisherCreditScore`；真实 MySQL 实机验证还确认了取消 ACCEPTED、取消 PENDING、超时自动取消后的信誉分变化及大厅展示同步更新。
 >
-> 2026-12-15 补充：集成 Knife4j 5.0.0 + springdoc 2.10.2 后，`OpenApiIntegrationTest` 校验 OpenAPI 3.1 文档中的 28 个业务接口（当前迭代后为 31 个）、接口注解、JWT Bearer 安全方案、统一 `Result{code,message,data}` 模型、上传文件字段以及 Knife4j/Swagger UI 文档页在未登录时可访问。
+> 2026-12-15 补充：集成 Knife4j 5.0.0 + springdoc 2.10.2 后，`OpenApiIntegrationTest` 校验 OpenAPI 3.1 文档中的 28 个业务接口（当前为 36 个）、接口注解、JWT Bearer 安全方案、统一 `Result{code,message,data}` 模型、上传文件字段以及 Knife4j/Swagger UI 文档页在未登录时可访问。
 >
 > 2026-12-20 补充：按新规则更新自动化回归——送达需发布方确认收货且跑腿员确认送达，评价仅由发布方对跑腿员发起，信誉分限制在 0～100，跑腿员低于 60 分停止抢单。`ReviewIntegrationTest` 覆盖单向评价、`DONE → REVIEWED`、信誉分上限和跑腿员评价被拒；`OrderIntegrationTest` 新增双确认送达用例；`CreditScoreIntegrationTest` 新增 59 分不能抢单、60 分可抢单用例。当时完整 `mvn test` 53/53 通过。
 >
-> 2026-12-20 账号安全补充：新增 `CaptchaIntegrationTest`（公开获取滑动验证码、图片 data URL、不泄露目标、必须通过一次性验证码才能注册）；扩展 `AuthIntegrationTest`（密码可重复但弱密码提示、强密码无警告、修改密码校验原密码并更新登录密码）；新增 `AccountDeletionIntegrationTest`（匿名化注销、旧 token 401、原用户名可重新注册、错误密码/缺少验证码、进行中订单 409、管理员禁止自助注销）。`OpenApiIntegrationTest` 现在断言 31 个业务接口，其中 `GET /api/captcha/slider` 为公开接口。当时完整 `mvn test` 为 **62/62 通过**。第 3 节保留 2026-12-15 的历史手工回归表；涉及确认、评价、信誉分和账号安全的旧记录不再代表当前行为，相关新行为以第 2 节和 README 为准。
+> 2026-12-20 账号安全补充：新增 `CaptchaIntegrationTest`（公开获取滑动验证码、图片 data URL、不泄露目标、必须通过一次性验证码才能注册）；扩展 `AuthIntegrationTest`（密码可重复但弱密码提示、强密码无警告、修改密码校验原密码并更新登录密码）；新增 `AccountDeletionIntegrationTest`（旧版逻辑注销、旧 token 401、原用户名可重新注册、错误密码/缺少验证码、进行中订单 409、管理员禁止自助注销）。当时 `OpenApiIntegrationTest` 断言 31 个业务接口，其中 `GET /api/captcha/slider` 为公开接口。当时完整 `mvn test` 为 **62/62 通过**。第 3 节保留 2026-12-15 的历史手工回归表；涉及确认、评价、信誉分和账号安全的旧记录不再代表当前行为，相关新行为以第 2 节和 README 为准。
 >
 > 2026-12-20 任务大厅补充：接单后任务摘要仍保留在大厅列表；大厅仅返回进行中的订单（PENDING/ACCEPTED/DELIVERING），双方确认完成变为 DONE 后即退出大厅（REVIEWED、CANCELLED 不展示），但仍保留在双方的“我的订单”中。对应断言更新在 `OrderIntegrationTest.acceptedOrderShouldRemainInHallUntilBothPartiesConfirmDone`。
 >
-> 2026-12-20 匿名评价补充：`review` 新增 `anonymous` 字段（历史数据默认 0），`POST /api/review` 可选 `anonymous=true`；评价创建返回与评价列表会隐藏评价人 ID 与昵称（分别为 null、匿名用户），数据库仍保留真实 `reviewer_id` 用于唯一约束与审计；前端评价弹窗提供“匿名发布评价”勾选。新增 `ReviewIntegrationTest.publisherCanChooseAnonymousReview`。完整 `mvn test` 现为 **64/64 通过**。
+> 2026-12-20 匿名评价补充：`review` 新增 `anonymous` 字段（历史数据默认 0），`POST /api/review` 可选 `anonymous=true`；评价创建返回与评价列表会隐藏评价人 ID 与昵称（分别为 null、匿名用户），数据库仍保留真实 `reviewer_id` 用于唯一约束与审计；前端评价弹窗提供“匿名发布评价”勾选。新增 `ReviewIntegrationTest.publisherCanChooseAnonymousReview`。当时完整 `mvn test` 为 **64/64 通过**。
+>
+> 2026-12-20 本轮补充：确认送达规则调整——发布方先确认收货即默认送达完成并自动补记跑腿员确认时间、直接 `DONE`，无需跑腿员再次确认；跑腿员先确认送达时仍为 `DELIVERING`，等待发布方确认。新增 `AdminOrderStatusIntegrationTest`（管理员强制改状态、轨迹、版本号、确认时间补齐、权限/参数校验）、`RunnerApplicationIntegrationTest`（注册/申请/管理员改角色的电话要求、驳回/重新申请/通过、历史无电话申请拦截）、`ContactAdminIntegrationTest`（发布方与接单方留言、管理员查看回复、角色权限、参数校验）；`AccountDeletionIntegrationTest` 改为验证用户行、订单、轨迹、评价、联系消息的物理删除；`OpenApiIntegrationTest` 现在断言 36 个业务接口。完整 `mvn test` 现为 **72/72 通过**。
 
 ## 2. 后端 JUnit + MockMvc 集成测试
 
@@ -38,7 +40,7 @@
 | 文件 | 说明 |
 | --- | --- |
 | `src/test/resources/application-test.yml` | test profile 数据源、SQL 初始化与测试上传目录配置 |
-| `src/test/resources/schema-test.sql` | H2 测试 schema，覆盖 5 张业务表、主键、外键、唯一键和 CHECK 约束 |
+| `src/test/resources/schema-test.sql` | H2 测试 schema，覆盖 6 张业务表、主键、外键、唯一键和 CHECK 约束 |
 | `src/test/java/com/campus/runner/integration/BaseIntegrationTest.java` | 测试基类：清理测试数据、预置用户与任务类型、登录、统一响应断言和请求辅助方法 |
 
 集成测试使用 `@SpringBootTest` + `@AutoConfigureMockMvc` + `@ActiveProfiles("test")`，每个测试方法执行前都会
@@ -66,16 +68,17 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `AuthIntegrationTest` | `changePasswordShouldValidateOldPasswordAndUpdateLogin` | 原密码错误返回 400；弱新密码修改成功但有警告；旧密码不能登录、新密码可登录；改为强密码后返回 STRONG |
 | `CaptchaIntegrationTest` | `sliderCaptchaShouldBePublicAndNotExposeTarget` | 无需登录获取滑动验证码，返回 PNG data URL、尺寸与 `maxOffset`，响应不包含目标横坐标；expiresInSeconds=120 |
 | `CaptchaIntegrationTest` | `registerShouldRequireOneTimeValidSliderCaptcha` | 缺少验证码、偏移错误均返回 400；错误尝试和成功注册都会消费验证码，重复使用返回 400“滑动验证已失效” |
-| `AccountDeletionIntegrationTest` | `deleteAccountShouldAnonymizeAndInvalidateTokenAndFreeUsername` | 注销后用户名/昵称/手机号/头像匿名化、status=0、deleted=1、deleted_at 非空、原密码失效；旧 token 访问受保护接口返回 401；原用户名可用新密码重新注册且 id 不同 |
+| `AccountDeletionIntegrationTest` | `deleteAccountShouldPhysicallyRemoveUserAndFreeUsername` | 注销后 `sys_user` 用户行物理删除、原密码无法登录；旧 token 访问受保护接口返回 401；原用户名可用新密码重新注册且 id 不同 |
+| `AccountDeletionIntegrationTest` | `deleteAccountShouldRemoveRelatedOrdersReviewsTracksAndContactMessages` | 已完成并评价订单的发布方注销后，用户行、关联订单、轨迹、评价、订单联系消息全部删除；接单方和管理员用户行保留，接单方“我接的单”清空 |
 | `AccountDeletionIntegrationTest` | `deleteAccountShouldRequirePasswordAndSliderCaptcha` | 缺少验证码和密码错误返回 400，账户仍正常；错误尝试后验证码已消费 |
 | `AccountDeletionIntegrationTest` | `deleteAccountShouldBeBlockedByActiveOrders` | 存在 PENDING 订单时注销返回 409，账户和订单保持不变 |
 | `AccountDeletionIntegrationTest` | `adminShouldNotBeAllowedToDeleteOwnAccount` | 管理员注销返回 403“管理员账号不支持自助注销”，账户保持不变 |
 | `OrderIntegrationTest` | `publishHallGrabShouldCompleteNormalFlow` | 发单 → 大厅可见（不含联系方式/备注）→ 抢单成功，轨迹和乐观锁版本正确 |
 | `OrderIntegrationTest` | `concurrentGrabOnlyOneRunnerShouldSucceed` | 两个跑腿员并发抢同一订单，只有一个成功、另一个返回 409，订单版本只增加一次 |
 | `OrderIntegrationTest` | `pendingOrderConfirmShouldBeRejected` | PENDING 直接 confirm 被状态机拒绝，订单和轨迹不变 |
-| `OrderIntegrationTest` | `deliveringOrderShouldRequireBothPartiesConfirmation` | 发布方确认收货、跑腿员确认送达均调用 confirm；单方确认保持 DELIVERING，双方都确认后变为 DONE；反向确认顺序也通过，重复确认返回 409 |
+| `OrderIntegrationTest` | `deliveringOrderShouldRequireBothPartiesConfirmation` | 发布方先确认收货：直接 DONE、自动补记跑腿员确认时间、写“发布方确认收货，默认送达完成”轨迹、无需跑腿员再次确认；跑腿员先确认送达：保持 DELIVERING、重复确认 409，待发布方确认后才 DONE（写“双方确认完成”） |
 | `OrderIntegrationTest` | `otherUserCannotCancelOrConfirmPublisherOrder` | 非发布者取消 PENDING、非参与者确认 DELIVERING 均返回 403 |
-| `OrderIntegrationTest` | `acceptedOrderShouldRemainInHallUntilBothPartiesConfirmDone` | 抢单后任务摘要（任务类型、发布者、地址、赏金、期望时间、信誉分等）仍在大厅；其他跑腿员不能再次抢单；DELIVERING 及单方确认后仍展示；双方确认完成变为 DONE 后退出大厅但保留在双方“我的订单”；CANCELLED 不展示；联系人/备注不泄露 |
+| `OrderIntegrationTest` | `acceptedOrderShouldRemainInHallUntilBothPartiesConfirmDone` | 抢单后任务摘要（任务类型、发布者、地址、赏金、期望时间、信誉分等）仍在大厅；其他跑腿员不能再次抢单；跑腿员先确认后仍展示；发布方确认完成变为 DONE 后退出大厅但保留在双方“我的订单”；CANCELLED 不展示；联系人/备注不泄露 |
 | `UploadIntegrationTest` | `uploadImageShouldStoreFileAndReturnAccessibleUrl` | 登录用户上传 PNG，返回 `/uploads/...` URL，文件保存在测试上传目录，静态资源可读取且内容一致 |
 | `UploadIntegrationTest` | `uploadWithoutTokenShouldReturnUnauthorized` | 未携带 token 上传图片返回 401 |
 | `UploadIntegrationTest` | `invalidMultipartShouldReturnBadRequest` | 非图片文件、缺少 `file` 字段均返回 400 统一响应 |
@@ -89,7 +92,14 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `ReviewIntegrationTest` | `publisherReviewShouldMarkOrderReviewedAndCapCreditAt100` | 发布方提交 5 星评价后订单进入 REVIEWED；5 星 +2 受 100 分上限约束（100→100）；发布方信誉分不变；写入“发布方评价完成”轨迹；评价列表仅一条 |
 | `ReviewIntegrationTest` | `runnerCannotReviewPublisherAndGoodReviewShouldRaiseRunnerCredit` | 跑腿员尝试评价发布方返回 403；该调用不改订单和信誉分；发布方 5 星评价使信誉分 98→100（+2）；发布方信誉分不变 |
 | `ReviewIntegrationTest` | `publisherCanChooseAnonymousReview` | 发布方提交 `anonymous=true` 的 4 星评价；创建响应及列表对发布方/跑腿员均返回 anonymous=true、reviewerId=null、reviewerNickname=匿名用户、revieweeId 与评分保留；数据库 anonymous=1 且真实 reviewer_id 保留；评价后订单 REVIEWED 并退出大厅 |
-| `OpenApiIntegrationTest` | `openApiShouldDocumentAllApisWithMetadataAndJwtSecurity` | `/v3/api-docs` 返回 OpenAPI 3.1；31 个业务接口的 `operationId`、summary、description、tag 完整；受保护接口标注 BearerAuth、注册/登录/滑动验证码为公开；统一响应 schema 含 code/message/data；上传接口 file 为 binary；内部 `@RequestAttribute` 不出现在参数中 |
+| `AdminOrderStatusIntegrationTest` | `adminShouldChangeOrderStatusAndWriteTrack` | 管理员可将 PENDING 直接改为 DONE：状态/版本更新、自动补齐双方确认时间、新增 PENDING→DONE 管理员轨迹且 operatorId 为管理员；重复设置相同状态幂等；可再改 DELIVERING，不受普通状态机限制 |
+| `AdminOrderStatusIntegrationTest` | `adminStatusChangeShouldValidateRoleStatusAndExistence` | 普通用户/跑腿员调用管理员改状态接口返回 403；非法/空白状态返回 400；订单不存在返回 404；订单状态不变 |
+| `RunnerApplicationIntegrationTest` | `runnerRegistrationShouldRequirePhone` | 直接注册 RUNNER 未提供电话返回 400 且不落库；提供电话时注册成功，role=RUNNER、cert_status=2、phone 保存 |
+| `RunnerApplicationIntegrationTest` | `phonelessUserCannotApplyAndAdminCanRejectApplication` | 无电话注册的 USER 申请、空电话申请、管理员改角色为 RUNNER 均返回 400；提交电话后申请进入待审核；管理员 `pass=false` 驳回并保留电话；重新申请后 `pass=true` 通过 |
+| `RunnerApplicationIntegrationTest` | `legacyPendingApplicationWithoutPhoneCannotBeApproved` | 历史遗留无电话但 cert_status=1 的申请不能通过认证（400），仍可驳回 |
+| `ContactAdminIntegrationTest` | `publisherAndRunnerCanContactAdminAndReadReply` | 发布方、接单方可就订单提交留言；非参与方 403；空内容/超长/不存在订单校验；管理员分页查看、按状态筛选、回复；留言人只能查看自己的留言及回复；管理员信息/时间/状态正确写入 |
+| `ContactAdminIntegrationTest` | `contactEndpointsShouldEnforceRoles` | 普通用户不能访问管理员联系消息接口或回复；管理员不能调用面向 USER/RUNNER 的留言接口；未登录访问 401 |
+| `OpenApiIntegrationTest` | `openApiShouldDocumentAllApisWithMetadataAndJwtSecurity` | `/v3/api-docs` 返回 OpenAPI 3.1；36 个业务接口的 `operationId`、summary、description、tag 完整；受保护接口标注 BearerAuth、注册/登录/滑动验证码为公开；统一响应 schema 含 code/message/data；上传接口 file 为 binary；内部 `@RequestAttribute` 不出现在参数中 |
 | `OpenApiIntegrationTest` | `documentationUisShouldBeAccessibleWithoutToken` | 未携带 token 时 `/doc.html`（Knife4j）、`/swagger-ui/index.html`（Swagger UI）和 `/v3/api-docs/swagger-config` 均可访问；Knife4j 页面引用的 WebJar 静态资源可读取 |
 
 并发测试使用 `CountDownLatch` 让两个线程同时发起 MockMvc 抢单请求，通过订单表的 `version`
@@ -105,10 +115,10 @@ mvn test
 仅运行新增集成测试：
 
 ```bash
-mvn -Dtest=AuthIntegrationTest,CaptchaIntegrationTest,AccountDeletionIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest,CreditScoreIntegrationTest,OpenApiIntegrationTest test
+mvn -Dtest=AuthIntegrationTest,CaptchaIntegrationTest,AccountDeletionIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest,CreditScoreIntegrationTest,AdminOrderStatusIntegrationTest,RunnerApplicationIntegrationTest,ContactAdminIntegrationTest,OpenApiIntegrationTest test
 ```
 
-当前 `mvn test` 已运行完整测试套件并全部通过（64/64）。
+当前 `mvn test` 已运行完整测试套件并全部通过（72/72）。
 
 ## 3. 功能/手工测试用例表（2026-12-15 历史接口回归）
 

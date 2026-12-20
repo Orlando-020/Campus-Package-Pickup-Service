@@ -17,6 +17,7 @@ class MapperXmlTest {
             "mapper/OrderTaskMapper.xml",
             "mapper/OrderTrackMapper.xml",
             "mapper/ReviewMapper.xml",
+            "mapper/ContactMessageMapper.xml",
             "mapper/StatsMapper.xml"
     };
 
@@ -55,6 +56,7 @@ class MapperXmlTest {
         assertThat(configuration.hasStatement("com.campus.runner.mapper.SysUserMapper.selectAdminUserList")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.SysUserMapper.countAdminUserList")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.SysUserMapper.selectPendingRunners")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.SysUserMapper.deleteById")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.TaskTypeMapper.selectEnabledList")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.selectByIdForUpdate")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.selectHall")).isTrue();
@@ -66,9 +68,14 @@ class MapperXmlTest {
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.selectAdminOrders")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.countAdminOrders")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.updateForGrab")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTaskMapper.deleteByParticipant")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.OrderTrackMapper.selectByOrderId")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.ReviewMapper.selectByOrderId")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.ReviewMapper.selectByOrderAndReviewer")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.ReviewMapper.deleteByUser")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.ContactMessageMapper.selectByUser")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.ContactMessageMapper.selectAdminList")).isTrue();
+        assertThat(configuration.hasStatement("com.campus.runner.mapper.ContactMessageMapper.reply")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.StatsMapper.selectOverview")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.StatsMapper.selectTaskTypeDist")).isTrue();
         assertThat(configuration.hasStatement("com.campus.runner.mapper.StatsMapper.selectDailyOrderCounts")).isTrue();

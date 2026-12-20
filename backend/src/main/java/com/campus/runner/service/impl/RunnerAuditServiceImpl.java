@@ -9,6 +9,7 @@ import com.campus.runner.vo.UserVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -47,6 +48,10 @@ public class RunnerAuditServiceImpl implements RunnerAuditService {
         }
         if (!Integer.valueOf(CERT_PENDING).equals(target.getCertStatus())) {
             throw new BizException(ResultCode.CONFLICT, "该用户不在待审核状态");
+        }
+
+        if (Boolean.TRUE.equals(pass) && !StringUtils.hasText(target.getPhone())) {
+            throw new BizException(ResultCode.BAD_REQUEST, "申请人未提供电话，无法通过认证");
         }
 
         SysUser patch = new SysUser();

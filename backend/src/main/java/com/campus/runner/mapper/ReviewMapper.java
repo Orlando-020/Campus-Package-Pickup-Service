@@ -49,4 +49,9 @@ public interface ReviewMapper {
      * 统计评价总数，配合 PageResult.total 使用。
      */
     long count();
+
+    /**
+     * 物理删除某用户作为评价人或被评价人的全部评价，用于注销账户时的数据消除。
+     */
+    int deleteByUser(@Param("userId") Long userId);
 }

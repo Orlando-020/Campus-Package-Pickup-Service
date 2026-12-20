@@ -50,6 +50,10 @@ function handleLogout() {
           <el-icon><List /></el-icon>
           <span>订单总览</span>
         </el-menu-item>
+        <el-menu-item index="/admin/contacts">
+          <el-icon><ChatDotRound /></el-icon>
+          <span>联系消息</span>
+        </el-menu-item>
       </el-menu>
 
       <div class="admin-aside-footer">

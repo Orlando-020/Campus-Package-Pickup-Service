@@ -19,7 +19,7 @@ import java.nio.charset.StandardCharsets;
  * 登录账号实时状态校验。
  *
  * <p>在 JWT 签名校验之后查询数据库，确保已注销、被禁用或不存在的账号即使持有有效期内旧 token
- * 也不能继续访问受保护接口。账号注销后旧 token 会得到 401，被禁用账号会得到 403，
+ * 也不能继续访问受保护接口。账号注销会物理删除用户行，旧 token 会得到 401，被禁用账号会得到 403，
  * 响应仍为统一 {@code Result{code,message,data}} 格式。
  */
 @Component
@@ -38,7 +38,7 @@ public class AccountStatusInterceptor implements HandlerInterceptor {
             return true;
         }
         SysUser user = sysUserMapper.selectById(userId);
-        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+        if (user == null) {
             return writeError(response, HttpStatus.UNAUTHORIZED, "账号已注销，请重新登录");
         }
         if (!Integer.valueOf(STATUS_NORMAL).equals(user.getStatus())) {

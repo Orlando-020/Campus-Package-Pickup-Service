@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 import PhotoUpload from '@/components/PhotoUpload.vue'
+import ContactAdminDialog from '@/components/ContactAdminDialog.vue'
 import ReviewDialog from '@/components/ReviewDialog.vue'
 import { cancelOrder, confirmOrder, deliverOrder, getOrderDetail } from '@/api/order'
 import { getOrderReviews } from '@/api/review'
@@ -21,6 +22,7 @@ const errorText = ref('')
 // 空字符串表示没有操作进行中；否则保存正在执行的操作名称
 const actionLoading = ref('')
 const reviewDialogVisible = ref(false)
+const contactDialogVisible = ref(false)
 const deliverDialogVisible = ref(false)
 const deliveryPhoto = ref('')
 
@@ -80,6 +82,9 @@ const canReview = computed(
 )
 const hasActions = computed(
   () => canCancel.value || canDeliver.value || canConfirm.value || canReview.value,
+)
+const canContactAdmin = computed(
+  () => (isPublisher.value || isAssignedRunner.value) && isPublisherRole.value,
 )
 
 async function loadOrder() {
@@ -192,8 +197,8 @@ async function handleConfirm() {
   const isPublisherAction = isPublisher.value
   const actionLabel = isPublisherAction ? '确认收货' : '确认送达'
   const tip = isPublisherAction
-    ? '确认已经收到货物吗？发布方确认收货且跑腿员确认送达后，订单才会完成。'
-    : '确认货物已经送达发布方吗？跑腿员确认送达且发布方确认收货后，订单才会完成。'
+    ? '确认已经收到货物吗？发布方确认收货后即默认送达完成，无需跑腿员再次确认，订单将直接完成。'
+    : '确认货物已经送达发布方吗？跑腿员确认送达后，仍需等待发布方确认收货，订单才会完成。'
   try {
     await ElMessageBox.confirm(tip, actionLabel, {
       confirmButtonText: actionLabel,
@@ -208,7 +213,7 @@ async function handleConfirm() {
   try {
     const res = await confirmOrder(order.value.id)
     if (res?.data?.status === 'DONE') {
-      ElMessage.success('双方已确认，订单完成')
+      ElMessage.success('订单已完成')
     } else {
       ElMessage.success(
         isPublisherAction ? '已确认收货，等待跑腿员确认送达' : '已确认送达，等待发布方确认收货',
@@ -264,6 +269,9 @@ watch(
             {{ getOrderStatusMeta(order.status).label }}
           </el-tag>
           <div class="head-reward">¥ {{ Number(order.reward).toFixed(2) }}</div>
+          <el-button v-if="canContactAdmin" plain size="small" @click="contactDialogVisible = true">
+            联系管理员
+          </el-button>
         </div>
       </div>
 
@@ -475,6 +483,11 @@ watch(
         v-model="reviewDialogVisible"
         :order-id="order.id"
         @submitted="handleReviewSubmitted"
+      />
+      <ContactAdminDialog
+        v-model="contactDialogVisible"
+        :order-id="order.id"
+        :order-no="order.orderNo"
       />
     </template>
   </div>

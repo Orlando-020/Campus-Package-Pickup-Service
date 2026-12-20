@@ -101,7 +101,8 @@ public class OrderController {
      */
     @Operation(operationId = "confirmOrder", summary = "确认送达/收货（双方确认）",
             description = "订单发布方调用表示确认收货，当前接单跑腿员调用表示确认送达；"
-                    + "同一订单双方都确认后状态才由 DELIVERING 变为 DONE，单方确认时保持 DELIVERING。"
+                    + "若跑腿员先确认送达，订单保持 DELIVERING，待发布方确认收货后变为 DONE；"
+                    + "若发布方先确认收货，系统默认送达完成并自动补记跑腿员确认时间，无需跑腿员再次确认，订单直接变为 DONE。"
                     + "操作人必须是订单发布方或当前接单跑腿员，重复确认由 Service 返回 409。")
     @PutMapping("/{id}/confirm")
     @RequireRole({"USER", "RUNNER"})

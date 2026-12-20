@@ -16,4 +16,10 @@ public interface OrderTrackService {
      * @param description 轨迹描述，如“创建”“抢单成功”“确认完成”
      */
     void recordTrack(Long orderId, OrderStatus from, OrderStatus to, String description);
+
+    /**
+     * 管理员强制调整订单状态时写入轨迹；from → to 允许不受普通状态机限制，
+     * 操作人仍取当前请求的管理员用户 ID。
+     */
+    void recordAdminTrack(Long orderId, OrderStatus from, OrderStatus to, String description);
 }

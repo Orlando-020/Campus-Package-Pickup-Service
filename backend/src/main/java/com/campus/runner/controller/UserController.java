@@ -7,6 +7,7 @@ import com.campus.runner.dto.ChangePasswordRequest;
 import com.campus.runner.dto.LoginRequest;
 import com.campus.runner.dto.ProfileUpdateRequest;
 import com.campus.runner.dto.RegisterRequest;
+import com.campus.runner.dto.RunnerApplyRequest;
 import com.campus.runner.interceptor.JwtInterceptor;
 import com.campus.runner.service.UserService;
 import com.campus.runner.vo.LoginVO;
@@ -85,13 +86,16 @@ public class UserController {
      * 角色校验由 JwtInterceptor 读取 @RequireRole 完成，Service 中再做一次业务兜底校验。
      */
     @Operation(operationId = "applyRunner", summary = "申请跑腿员认证",
-            description = "仅 USER 角色可提交申请，提交后 cert_status 变为 1（待管理员审核）；用户须处于启用状态。")
+            description = "仅 USER 角色可提交申请，提交后 cert_status 变为 1（待管理员审核）；用户须处于启用状态。"
+                    + "申请必须提供联系电话：可提交 phone，或使用资料中已有的电话；未提供电话返回 400。"
+                    + "管理员可通过 PUT /api/admin/runner/{id}/cert 传入 pass=false 驳回申请。")
     @SecurityRequirement(name = "BearerAuth")
     @PostMapping("/runner/apply")
     @RequireRole({"USER"})
     public Result<UserVO> applyRunner(
-            @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId) {
-        return Result.ok(userService.applyRunner(userId));
+            @Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,
+            @RequestBody(required = false) RunnerApplyRequest request) {
+        return Result.ok(userService.applyRunner(userId, request));
     }
 
     /**
@@ -131,7 +135,7 @@ public class UserController {
     @Operation(operationId = "deleteCurrentAccount", summary = "注销当前账户",
             description = "校验登录密码和图像滑动验证码后注销当前账号；管理员账号不支持自助注销；"
                     + "存在进行中订单（PENDING/ACCEPTED/DELIVERING）返回 409。"
-                    + "注销后个人资料匿名化、旧 JWT 立即失效，原用户名可重新注册；历史订单和评价以“已注销用户”保留。")
+                    + "注销会物理删除该账户及其历史订单、评价、轨迹和联系消息，旧 JWT 立即失效，原用户名可重新注册。")
     @SecurityRequirement(name = "BearerAuth")
     @DeleteMapping("/account")
     public Result<Void> deleteAccount(

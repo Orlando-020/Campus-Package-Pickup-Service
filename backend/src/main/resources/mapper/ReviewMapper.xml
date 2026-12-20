@@ -81,4 +81,10 @@
         SELECT COUNT(*)
         FROM review
     </select>
+
+    <delete id="deleteByUser">
+        DELETE FROM review
+        WHERE reviewer_id = #{userId}
+           OR reviewee_id = #{userId}
+    </delete>
 </mapper>

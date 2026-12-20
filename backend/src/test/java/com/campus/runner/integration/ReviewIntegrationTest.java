@@ -17,8 +17,8 @@ class ReviewIntegrationTest extends BaseIntegrationTest {
         Session publisher = login("student", "student123");
         Session runner = login("runner01", "runner123");
         long orderId = createDeliveringOrder(publisher.token(), runner.token());
-        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
         expectOk(putJson("/api/order/" + orderId + "/confirm", runner.token(), null));
+        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
         assertThat(orderStatus(orderId)).isEqualTo("DONE");
         assertThat(creditScore("student")).isEqualTo(100);
         assertThat(creditScore("runner01")).isEqualTo(100);
@@ -56,8 +56,8 @@ class ReviewIntegrationTest extends BaseIntegrationTest {
         Session publisher = login("student", "student123");
         Session runner = login("runner01", "runner123");
         long orderId = createDeliveringOrder(publisher.token(), runner.token());
-        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
         expectOk(putJson("/api/order/" + orderId + "/confirm", runner.token(), null));
+        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
         assertThat(orderStatus(orderId)).isEqualTo("DONE");
         jdbcTemplate.update("UPDATE sys_user SET credit_score = 98 WHERE username = 'runner01'");
 
@@ -84,8 +84,8 @@ class ReviewIntegrationTest extends BaseIntegrationTest {
         Session publisher = login("student", "student123");
         Session runner = login("runner01", "runner123");
         long orderId = createDeliveringOrder(publisher.token(), runner.token());
-        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
         expectOk(putJson("/api/order/" + orderId + "/confirm", runner.token(), null));
+        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
         assertThat(orderStatus(orderId)).isEqualTo("DONE");
 
         JsonNode created = expectOk(postJson("/api/review", publisher.token(),

@@ -3,6 +3,7 @@ package com.campus.runner.service;
 import com.campus.runner.dto.LoginRequest;
 import com.campus.runner.dto.ProfileUpdateRequest;
 import com.campus.runner.dto.RegisterRequest;
+import com.campus.runner.dto.RunnerApplyRequest;
 import com.campus.runner.dto.AccountDeleteRequest;
 import com.campus.runner.dto.ChangePasswordRequest;
 import com.campus.runner.vo.LoginVO;
@@ -33,8 +34,9 @@ public interface UserService {
 
     /**
      * 普通用户提交跑腿员认证申请，把 cert_status 置为 1（待审核）。
+     * 申请必须提供联系电话：可使用资料中已有电话，或在请求中补充新电话。
      */
-    UserVO applyRunner(Long userId);
+    UserVO applyRunner(Long userId, RunnerApplyRequest request);
 
     /**
      * 修改当前用户的昵称、手机号、头像，只更新非空字段。

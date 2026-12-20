@@ -6,7 +6,7 @@
 
     <!-- sys_user 基础 CRUD；insert 与 updateById 只写入非空字段，create_time/update_time 由数据库自动维护 -->
     <sql id="BaseColumnList">
-        id, username, password, nickname, phone, avatar, role, cert_status, credit_score, status, deleted, deleted_at,
+        id, username, password, nickname, phone, avatar, role, cert_status, credit_score, status,
         create_time, update_time
     </sql>
 
@@ -91,21 +91,10 @@
         WHERE id = #{id}
     </update>
 
-    <update id="softDeleteAccount">
-        UPDATE sys_user
-        SET username = #{anonymousUsername},
-            password = #{encodedPassword},
-            nickname = '已注销用户',
-            phone = NULL,
-            avatar = NULL,
-            cert_status = 0,
-            status = 0,
-            deleted = 1,
-            deleted_at = CURRENT_TIMESTAMP,
-            update_time = CURRENT_TIMESTAMP
+    <delete id="deleteById">
+        DELETE FROM sys_user
         WHERE id = #{id}
-          AND deleted = 0
-    </update>
+    </delete>
 
     <select id="count" resultType="long">
         SELECT COUNT(*)

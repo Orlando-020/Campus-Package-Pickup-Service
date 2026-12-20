@@ -114,6 +114,12 @@ public interface OrderTaskMapper {
     long countActiveOrdersByUser(@Param("userId") Long userId);
 
     /**
+     * 物理删除某用户作为发布方或接单跑腿员的全部订单；
+     * 对应轨迹、评价和订单联系消息由数据库外键级联删除。
+     */
+    int deleteByParticipant(@Param("userId") Long userId);
+
+    /**
      * 管理员全平台订单分页查询：可按状态、创建时间范围筛选，按 create_time、id 倒序。
      */
     List<OrderTask> selectAdminOrders(@Param("status") String status,

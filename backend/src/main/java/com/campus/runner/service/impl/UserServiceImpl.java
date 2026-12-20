@@ -5,10 +5,13 @@ import com.campus.runner.common.ResultCode;
 import com.campus.runner.dto.LoginRequest;
 import com.campus.runner.dto.ProfileUpdateRequest;
 import com.campus.runner.dto.RegisterRequest;
+import com.campus.runner.dto.RunnerApplyRequest;
 import com.campus.runner.dto.AccountDeleteRequest;
 import com.campus.runner.dto.ChangePasswordRequest;
 import com.campus.runner.entity.SysUser;
 import com.campus.runner.mapper.OrderTaskMapper;
+import com.campus.runner.mapper.ContactMessageMapper;
+import com.campus.runner.mapper.ReviewMapper;
 import com.campus.runner.mapper.SysUserMapper;
 import com.campus.runner.service.SliderCaptchaService;
 import com.campus.runner.service.UserService;
@@ -26,7 +29,6 @@ import org.springframework.util.StringUtils;
 
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * 用户认证与资料管理业务实现。
@@ -55,6 +57,8 @@ public class UserServiceImpl implements UserService {
 
     private final SysUserMapper sysUserMapper;
     private final OrderTaskMapper orderTaskMapper;
+    private final ReviewMapper reviewMapper;
+    private final ContactMessageMapper contactMessageMapper;
     private final SliderCaptchaService sliderCaptchaService;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
@@ -75,6 +79,9 @@ public class UserServiceImpl implements UserService {
         validateLength(nickname, NICKNAME_MAX_LENGTH, "昵称");
         String phone = trimToNull(request.getPhone());
         validateLength(phone, PHONE_MAX_LENGTH, "手机号");
+        if (ROLE_RUNNER.equals(role) && phone == null) {
+            throw new BizException(ResultCode.BAD_REQUEST, "注册跑腿员必须提供电话");
+        }
 
         // 先校验滑动验证码：失败时验证码已消费；用户名唯一性检查放在验证码之后，避免绕过验证枚举账号。
         sliderCaptchaService.verifyAndConsume(request.getCaptchaId(), request.getCaptchaX());
@@ -132,7 +139,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public UserVO applyRunner(Long userId) {
+    public UserVO applyRunner(Long userId, RunnerApplyRequest request) {
         SysUser user = getActiveUser(userId);
         if (!ROLE_USER.equals(user.getRole())) {
             throw new BizException(ResultCode.FORBIDDEN, "仅普通用户可以申请跑腿员认证");
@@ -145,8 +152,16 @@ public class UserServiceImpl implements UserService {
             throw new BizException(ResultCode.CONFLICT, "已通过跑腿员认证");
         }
 
+        String requestedPhone = request == null ? null : trimToNull(request.getPhone());
+        String phone = requestedPhone != null ? requestedPhone : trimToNull(user.getPhone());
+        if (phone == null) {
+            throw new BizException(ResultCode.BAD_REQUEST, "申请成为跑腿员必须提供电话");
+        }
+        validateLength(phone, PHONE_MAX_LENGTH, "手机号");
+
         SysUser patch = new SysUser();
         patch.setId(userId);
+        patch.setPhone(phone);
         patch.setCertStatus(CERT_STATUS_PENDING);
         sysUserMapper.updateById(patch);
         return UserVO.from(getRequiredUser(userId));
@@ -217,7 +232,7 @@ public class UserServiceImpl implements UserService {
         // 先消费验证码；验证码校验先于密码校验，避免同一验证码可被用来反复尝试密码。
         sliderCaptchaService.verifyAndConsume(request.getCaptchaId(), request.getCaptchaX());
         SysUser user = sysUserMapper.selectByIdForUpdate(userId);
-        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+        if (user == null) {
             throw new BizException(ResultCode.UNAUTHORIZED, "账号已注销，请重新登录");
         }
         if (!Integer.valueOf(STATUS_NORMAL).equals(user.getStatus())) {
@@ -234,11 +249,13 @@ public class UserServiceImpl implements UserService {
             throw new BizException(ResultCode.CONFLICT, "存在进行中的订单，请先处理完毕后再注销账户");
         }
 
-        String anonymousUsername = "deleted_" + userId + "_"
-                + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        String randomPassword = passwordEncoder.encode(UUID.randomUUID().toString());
-        if (sysUserMapper.softDeleteAccount(userId, anonymousUsername, randomPassword) == 0) {
-            throw new BizException(ResultCode.CONFLICT, "账号已注销，请勿重复操作");
+        // 物理注销：先清除该用户相关的联系消息、订单（轨迹/评价级联删除）和评价，最后删除用户行；
+        // 这样数据库中不再保留该账号的任何业务数据，用户名和电话可重新使用。
+        contactMessageMapper.deleteByUser(userId);
+        orderTaskMapper.deleteByParticipant(userId);
+        reviewMapper.deleteByUser(userId);
+        if (sysUserMapper.deleteById(userId) == 0) {
+            throw new BizException(ResultCode.UNAUTHORIZED, "账号已注销，请重新登录");
         }
     }
 
@@ -269,9 +286,6 @@ public class UserServiceImpl implements UserService {
      */
     private SysUser getActiveUser(Long userId) {
         SysUser user = getRequiredUser(userId);
-        if (Integer.valueOf(1).equals(user.getDeleted())) {
-            throw new BizException(ResultCode.UNAUTHORIZED, "账号已注销，请重新登录");
-        }
         if (!Integer.valueOf(STATUS_NORMAL).equals(user.getStatus())) {
             throw new BizException(ResultCode.FORBIDDEN, "账号已被禁用");
         }

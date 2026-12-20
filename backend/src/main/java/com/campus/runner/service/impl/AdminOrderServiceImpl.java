@@ -3,6 +3,7 @@ package com.campus.runner.service.impl;
 import com.campus.runner.common.BizException;
 import com.campus.runner.common.PageResult;
 import com.campus.runner.common.ResultCode;
+import com.campus.runner.dto.AdminOrderStatusRequest;
 import com.campus.runner.entity.OrderTask;
 import com.campus.runner.entity.SysUser;
 import com.campus.runner.entity.TaskType;
@@ -11,9 +12,14 @@ import com.campus.runner.mapper.OrderTaskMapper;
 import com.campus.runner.mapper.SysUserMapper;
 import com.campus.runner.mapper.TaskTypeMapper;
 import com.campus.runner.service.AdminOrderService;
+import com.campus.runner.service.OrderService;
+import com.campus.runner.service.OrderTrackService;
+import com.campus.runner.vo.OrderDetailVO;
 import com.campus.runner.vo.OrderListVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
@@ -39,6 +45,8 @@ public class AdminOrderServiceImpl implements AdminOrderService {
     private final OrderTaskMapper orderTaskMapper;
     private final TaskTypeMapper taskTypeMapper;
     private final SysUserMapper sysUserMapper;
+    private final OrderService orderService;
+    private final OrderTrackService orderTrackService;
 
     @Override
     public PageResult<OrderListVO> listOrders(String status, String startTime, String endTime,
@@ -56,6 +64,50 @@ public class AdminOrderServiceImpl implements AdminOrderService {
                 ? List.of()
                 : orderTaskMapper.selectAdminOrders(statusFilter, start, end, offset, pageSize);
         return new PageResult<>(total, toOrderListVOs(orders), pageNum, pageSize);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public OrderDetailVO updateOrderStatus(Long adminId, Long orderId, AdminOrderStatusRequest request) {
+        if (orderId == null) {
+            throw new BizException(ResultCode.BAD_REQUEST, "订单 ID 不能为空");
+        }
+        if (request == null || !StringUtils.hasText(request.getStatus())) {
+            throw new BizException(ResultCode.BAD_REQUEST, "订单状态不能为空");
+        }
+        OrderStatus target;
+        try {
+            target = OrderStatus.valueOf(request.getStatus().trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new BizException(ResultCode.BAD_REQUEST, "status 参数不合法");
+        }
+
+        OrderTask order = orderTaskMapper.selectByIdForUpdate(orderId);
+        if (order == null) {
+            throw new BizException(ResultCode.NOT_FOUND, "订单不存在");
+        }
+        OrderStatus from = order.getStatus();
+        if (from != target) {
+            OrderTask patch = new OrderTask();
+            patch.setId(orderId);
+            patch.setStatus(target);
+            patch.setVersion((order.getVersion() == null ? 0 : order.getVersion()) + 1);
+            if (target == OrderStatus.DONE || target == OrderStatus.REVIEWED) {
+                LocalDateTime now = LocalDateTime.now();
+                if (order.getPublisherConfirmTime() == null) {
+                    patch.setPublisherConfirmTime(now);
+                }
+                if (order.getRunnerConfirmTime() == null) {
+                    patch.setRunnerConfirmTime(now);
+                }
+            }
+            if (orderTaskMapper.updateById(patch) == 0) {
+                throw new BizException(ResultCode.CONFLICT, "订单状态更新失败，请刷新后重试");
+            }
+            orderTrackService.recordAdminTrack(orderId, from, target,
+                    "管理员调整订单状态：" + from.getDescription() + " → " + target.getDescription());
+        }
+        return orderService.detail(orderId, adminId, "ADMIN");
     }
 
     private int resolveOffset(int pageNum, int pageSize) {

@@ -22,9 +22,22 @@ export function auditRunner(id, data) {
   return request.put(`/api/admin/runner/${id}/cert`, data)
 }
 
+// 管理员-联系消息
+export function getAdminContacts(params) {
+  return request.get('/api/admin/contact/list', { params })
+}
+
+export function replyAdminContact(id, data) {
+  return request.put(`/api/admin/contact/${id}/reply`, data)
+}
+
 // 管理员-订单总览
 export function getAdminOrders(params) {
   return request.get('/api/admin/order/list', { params })
+}
+
+export function updateAdminOrderStatus(id, data) {
+  return request.put(`/api/admin/order/${id}/status`, data)
 }
 
 // 管理员-数据统计

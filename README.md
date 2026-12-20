@@ -9,19 +9,22 @@
 - **发单**：用户选择任务类型（取快递、代买、代送文件、打印、排队、其他），填写取件地址、送达地址、赏金、期望完成时间、联系方式和备注，并可上传快递单照片作为取件凭证；
 - **抢单**：已认证跑腿员在任务大厅按类型筛选、按赏金或发布时间排序，使用乐观锁抢单，保证同一订单只会被一个人抢到；接单后任务摘要仍保留在任务大厅展示并更新为对应状态，双方确认完成后订单退出大厅、不再占用大厅资源；
 - **配送**：接单跑腿员开始配送并可上传送达照片，发布方可实时查看订单时间线、凭证照片和状态；
-- **完成**：配送完成后需要接单跑腿员确认送达、发布方确认收货，双方都确认后订单才进入 `DONE`（已完成待评价）；
+- **完成**：配送完成后接单跑腿员确认送达、发布方确认收货；跑腿员先确认时仍待发布方确认，发布方先确认收货则系统默认送达完成并自动补记跑腿员确认时间，无需接单跑腿员再次确认，订单进入 `DONE`（已完成待评价）；
 - **评价**：仅发布方对跑腿员评价，跑腿员不能给发布方打分；发布方可选择匿名评价（展示为“匿名用户”且隐藏评价人 ID/昵称）；评价提交后订单进入 `REVIEWED` 终态；
 - **信誉分**：默认 100 分、最高 100 分、最低 0 分；好评加分、差评扣分，用户取消和超时自动取消按规则扣分；跑腿员信誉分低于 60 分暂停接单，任务大厅展示发布者当前信誉分。
-- **账号安全**：注册时用户名全局唯一，密码允许重复但会进行强度评估；安全性过低时提示尽快修改，建议使用大小写字母、数字和特殊字符组合（长度至少 8 位）。注册与注销账户均需通过图像滑动验证码；“我的”页面提供修改密码和注销账户入口。
+- **账号安全**：注册时用户名全局唯一，密码允许重复但会进行强度评估；安全性过低时提示尽快修改，建议使用大小写字母、数字和特殊字符组合（长度至少 8 位）。注册与注销账户均需通过图像滑动验证码；“我的”页面提供修改密码和注销账户入口。注销会从数据库物理删除账户及其订单、轨迹、评价、联系消息，不保留个人数据。
+- **接单方准入**：普通人申请成为跑腿员、直接注册 RUNNER 都必须在注册/申请时提供联系电话（或资料中已有电话）；管理员待审核列表可查看联系电话，可通过 `pass=true` 通过或 `pass=false` 驳回，驳回后申请人可补充资料并重新申请；
+- **联系管理员**：发布方、接单方都可以就自己参与的订单（或一般咨询）给管理员留言，管理员在后台查看并回复，留言人可查看自己的留言与回复记录；
+- **管理员改状态**：管理员可在订单总览强制更改任意有效订单状态，不受普通用户状态机限制；系统记录管理员调整轨迹、增加版本号，并自动补齐 `DONE`/`REVIEWED` 缺失的双方确认时间。
 - **超时自动取消**：Spring `@Scheduled` 定时任务扫描超过期望完成时间 + X 仍停留在 `PENDING`/`ACCEPTED` 的订单，自动置为 `CANCELLED` 并追加系统轨迹。
 
 平台采用**三角色 RBAC**：
 
 | 角色 | 定位 | 核心能力 |
 | --- | --- | --- |
-| `USER` 普通用户 | 发单方 | 发布订单、取消自己的待接单订单、确认收货、评价接单跑腿员、申请成为跑腿员、修改密码与注销账户 |
-| `RUNNER` 跑腿员 | 接单方 | 已认证且信誉分不低于 60 时浏览大厅、抢单、开始配送、确认送达、查看我接的单、修改密码与注销账户；不能评价发布方 |
-| `ADMIN` 管理员 | 平台运营方 | 用户管理、跑腿员认证审核、全平台订单总览、数据统计看板；可修改密码，不支持自助注销 |
+| `USER` 普通用户 | 发单方 | 发布订单、取消自己的待接单订单、确认收货、评价接单跑腿员、申请成为跑腿员（必须提供电话）、联系管理员、修改密码与注销账户 |
+| `RUNNER` 跑腿员 | 接单方 | 已认证且信誉分不低于 60 时浏览大厅、抢单、开始配送、确认送达、查看我接的单、联系管理员、修改密码与注销账户；不能评价发布方 |
+| `ADMIN` 管理员 | 平台运营方 | 用户管理、跑腿员认证审核（可通过/驳回）、全平台订单总览与改状态、查看并回复联系消息、数据统计看板；可修改密码，不支持自助注销 |
 
 项目还提供 JWT 无状态认证、BCrypt 密码加密、密码强度评估、图像滑动验证码、账户注销、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、Knife4j + springdoc OpenAPI 交互式接口文档、ECharts 管理端看板、基于 H2 的 MockMvc 自动化测试，以及 Docker Compose 一键部署方案。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
 
@@ -104,7 +107,7 @@
 
 ### 1. 订单状态机
 
-订单状态定义在 `OrderStatus` 枚举中，所有状态流转必须先通过 `OrderStatus.canTransfer(from, to)` 检查，Service 层不能绕过状态机直接改状态。
+订单状态定义在 `OrderStatus` 枚举中，普通用户的业务状态流转必须先通过 `OrderStatus.canTransfer(from, to)` 检查；管理员可通过专用接口强制调整订单状态（走管理员轨迹，不受普通状态机限制，见“核心设计亮点 → 管理员更改订单状态”）。
 
 ```text
 主流程：
@@ -116,7 +119,7 @@
      │  接单跑腿员开始配送
      ▼
   DELIVERING（配送中）
-     │  发布方确认收货 + 跑腿员确认送达（双方都确认）
+     │  跑腿员确认送达后等待发布方确认收货；或发布方先确认收货则默认送达完成
      ▼
   DONE（已完成待评价）
      │  发布方评价跑腿员
@@ -141,19 +144,20 @@
 | `PENDING` 待接单 | 取消 | `CANCELLED` 已取消 | 发布方，`PUT /api/order/{id}/cancel` | 发布方可直接取消，取消说明可选 |
 | `ACCEPTED` 已接单 | 开始配送 | `DELIVERING` 配送中 | 当前接单跑腿员，`PUT /api/order/{id}/deliver` | 只有接单的跑腿员可以开始配送 |
 | `ACCEPTED` 已接单 | 取消 | `CANCELLED` 已取消 | 发布方，`PUT /api/order/{id}/cancel` | 必须填写 `reason` 取消说明 |
-| `DELIVERING` 配送中 | 双方确认送达 | `DONE` 已完成待评价 | 发布方确认收货、接单跑腿员确认送达，均调用 `PUT /api/order/{id}/confirm` | 单方确认时保持 `DELIVERING`；双方都确认后才流转；确认时间分别记录在 `publisher_confirm_time`、`runner_confirm_time` |
+| `DELIVERING` 配送中 | 双方确认送达 | `DONE` 已完成待评价 | 发布方确认收货、接单跑腿员确认送达，均调用 `PUT /api/order/{id}/confirm` | 跑腿员先确认送达时保持 `DELIVERING`，待发布方确认收货后流转；**发布方先确认收货时系统默认送达完成并自动补记跑腿员确认时间，无需跑腿员再次确认，直接流转 DONE**；确认时间记录在 `publisher_confirm_time`、`runner_confirm_time` |
 | `DONE` 已完成待评价 | 发布方评价跑腿员 | `REVIEWED` 已评价 | 仅订单发布方，`POST /api/review` | 跑腿员不能评价发布方；发布方每单只能评价一次，提交后立即由 `DONE` 变为 `REVIEWED` |
 | `PENDING` 待接单或 `ACCEPTED` 已接单 | 超时自动取消 | `CANCELLED` 已取消 | 系统定时任务（无 HTTP 接口） | 当前时间超过 `expect_time + X`；系统写轨迹，`operator_id` 为空 |
+| 任意状态 | 管理员更改订单状态 | 指定任意有效状态 | 管理员，`PUT /api/admin/order/{id}/status` | 不受普通状态机限制；增加版本号并写管理员轨迹；目标为 `DONE`/`REVIEWED` 时补齐缺失的双方确认时间 |
 | 其他组合 | — | — | — | `canTransfer` 返回 false，业务层抛出 409 冲突 |
 
 设计说明：
 
-- `PENDING` 和 `ACCEPTED` 是仅有的两个可取消状态；`DELIVERING` 开始后不再允许直接取消，`REVIEWED` 和 `CANCELLED` 是终态；
+- 对普通用户而言，`PENDING` 和 `ACCEPTED` 是仅有的两个可取消状态；`DELIVERING` 开始后不再允许直接取消，`REVIEWED` 和 `CANCELLED` 是普通流转下的终态。管理员可通过专用接口执行强制状态调整，该入口不改变普通用户的状态机约束；
 - `DONE` 与 `REVIEWED` 分开，是为了表达“配送已由双方确认完成、发布方尚未评价”与“发布方评价完成、交易闭环结束”这两个业务阶段；
 - 任务大厅只展示进行中的订单：`PENDING`、`ACCEPTED`、`DELIVERING`（接单后任务摘要仍保留展示）；双方确认完成变为 `DONE` 后订单立即退出任务大厅，`REVIEWED`、`CANCELLED` 也不展示，但完成后订单仍保留在双方的“我的订单”中用于查看历史与发布方评价。只有 `PENDING` 可抢单；只有 `DONE` 订单允许发布方提交评价；信誉分低于 60 的跑腿员不能抢单，恰好 60 分仍可抢单；状态与操作不符时统一返回 HTTP 409 和明确提示；
-- 抢单使用乐观锁条件更新；取消、开始配送、双方确认送达、提交评价等需要多重校验的操作使用 `SELECT ... FOR UPDATE` 行锁，并在事务内重新读取订单状态，防止并发状态变更产生脏写；
+- 抢单使用乐观锁条件更新；取消、开始配送、确认送达、提交评价、管理员改状态等需要多重校验的操作使用 `SELECT ... FOR UPDATE` 行锁，并在事务内重新读取订单状态，防止并发状态变更产生脏写；
 - 除发布方手动取消外，后台定时任务会对超过期望完成时间 + X 仍为 `PENDING`/`ACCEPTED` 的订单执行系统自动取消；自动取消同样通过状态机校验并写入轨迹，其 `operator_id` 为空；
-- 每次合法状态变更都会追加一条 `order_track` 记录，状态和轨迹不可分割。
+- 每次合法状态变更都会追加一条 `order_track` 记录，状态和轨迹不可分割；管理员强制调整也通过专门的 `recordAdminTrack` 写入管理员轨迹，`operator_id` 为管理员用户 ID。
 
 ### 2. 抢单乐观锁防超卖
 
@@ -228,12 +232,15 @@ orderTrackService.recordTrack(orderId, OrderStatus.PENDING, OrderStatus.ACCEPTED
 | 抢单、开始配送、查看我接的单 | — | ✓（需 `cert_status=2`、账号启用，抢单还要求信誉分 ≥ 60） | — |
 | 查看订单详情与轨迹 | 仅订单参与方 | 仅订单参与方 | ✓ |
 | 评价接单跑腿员（仅发布方，跑腿员不能评价发布方） | ✓（仅订单发布方） | ✓（仅订单发布方） | — |
+| 联系管理员（可关联自己参与的订单，并查看自己的留言及回复） | ✓ | ✓ | — |
 | 修改自己的登录密码 | ✓ | ✓ | ✓ |
 | 注销自己的账户（管理员不支持自助注销） | ✓ | ✓ | — |
-| 申请成为跑腿员 | ✓ | — | — |
+| 申请成为跑腿员（必须提供联系电话） | ✓ | — | — |
 | 用户管理、角色调整、启禁用 | — | — | ✓ |
-| 跑腿员认证审核 | — | — | ✓ |
+| 跑腿员认证审核（通过 / 驳回申请） | — | — | ✓ |
 | 全平台订单总览、统计看板 | — | — | ✓ |
+| 管理员更改订单状态 | — | — | ✓ |
+| 查看并回复联系管理员消息 | — | — | ✓ |
 
 角色校验注解示例：
 
@@ -269,9 +276,10 @@ public Result<OrderDetailVO> grab(@PathVariable("id") Long id,
 
 - **认证状态**：`sys_user.cert_status` 取值为 `0` 未认证、`1` 待审核、`2` 已通过、`3` 已驳回。抢单、开始配送、我接的单除了要求角色为 `RUNNER`，Service 还要求 `cert_status=2` 且账号 `status=1`；抢单还要求 `credit_score >= 60`，低于 60 返回 403“信誉分低于 60，已暂停接单”；开始配送和进行中订单的处理不受该门槛影响；
 - **归属校验**：取消只能由发布方操作；确认送达/收货必须由订单发布方（确认收货）或当前接单跑腿员（确认送达）操作；评价只能由发布方发起；跑腿员开始配送必须满足“当前用户是接单跑腿员”，不能仅凭角色越权；
-- **管理员接口**：`AdminUserController`、`RunnerAuditController`、`AdminOrderController`、`StatsController` 均在类级别标注 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能将自己的角色降级为非 ADMIN；
+- **管理员接口**：`AdminUserController`、`RunnerAuditController`、`AdminOrderController`、`AdminContactController`、`StatsController` 均在类级别标注 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能将自己的角色降级为非 ADMIN；
 - **前端守卫**：Vue Router 根据 Pinia 中的 token 与 role 做页面级跳转控制，`/admin/**` 页面使用独立侧边栏 `AdminLayout`；但后端才是权限的最终判断方，前端守卫不替代后端校验；
-- **认证流程**：公开注册接口拒绝 `ADMIN`，支持 `USER` / `RUNNER`（缺省 `USER`）。当前实现中直接以 `RUNNER` 注册会自动视为已认证（`cert_status=2`），`USER` 也可以通过“申请跑腿员 → 管理员审核”的流程获得资格；若实际业务要求所有跑腿员都必须经过审核，可在注册接口只开放 `USER`，把 `RUNNER` 完整收口到申请审核流程；
+- **认证流程**：公开注册接口拒绝 `ADMIN`，支持 `USER` / `RUNNER`（缺省 `USER`）。注册 `RUNNER` 必须填写电话，当前实现中直接以 `RUNNER` 注册会自动视为已认证（`cert_status=2`）；`USER` 可通过“申请跑腿员（必须提供电话）→ 管理员审核（`pass=true` 通过 / `pass=false` 驳回）”的流程获得资格。管理员调整用户角色为 `RUNNER`、审核通过申请时也都会再次检查联系电话，缺少电话返回 400；
+- **联系管理员**：`ContactController` 在类级别标注 `@RequireRole({"USER","RUNNER"})`，发布方或接单跑腿员可提交留言并关联自己参与的订单（非参与方返回 403）；管理员通过 `AdminContactController` 查看并回复，普通用户不能访问管理端；
 - **JWT 角色刷新**：当前 JWT 是无状态令牌，角色变更后需要重新登录才能获得新的角色声明；账号注销或禁用已由 `AccountStatusInterceptor` 每请求查询数据库即时拦截（旧 token 分别返回 401/403）。更进一步的角色即时刷新可引入 `token_version` 或在拦截器中使用数据库最新角色。
 
 ### 4. 订单轨迹时间线
@@ -514,17 +522,17 @@ LIMIT #{limit}
 
 文档建设内容：
 
-- 全部 31 个业务接口均添加了 `@Tag`、`@Operation`（含唯一 `operationId`、`summary` 和 `description`）以及必要的 `@Parameter` / `@Schema` 注解；
+- 全部 36 个业务接口均添加了 `@Tag`、`@Operation`（含唯一 `operationId`、`summary` 和 `description`）以及必要的 `@Parameter` / `@Schema` 注解；
 - 请求 DTO、响应 VO、`TaskType` 以及统一响应模型 `Result<T>`、`PageResult<T>` 均补充了字段级 `@Schema` 描述、示例和取值范围；
 - 路径参数、查询参数、分页参数、状态筛选和图片上传 `multipart/form-data` 的 `file` 二进制字段均有清晰的 OpenAPI 定义；
 - 控制器中由 JWT 拦截器注入的 `@RequestAttribute`（userId、role 等）通过 `@Parameter(hidden = true)` 隐藏，不会出现在接口参数列表中；
 - 除公开的注册、登录和 `GET /api/captcha/slider` 外，其余接口都标注 `@SecurityRequirement(name = "BearerAuth")`；`OpenApiConfig` 注册 HTTP Bearer（JWT）安全方案，Knife4j / Swagger UI 中可点击 **Authorize** 填入登录返回的 token 后直接调试；
-- `springdoc.paths-to-match: /api/**` 只收集业务接口。发布订单与提交评价接口同时兼容末尾带 `/` 的路径，`OpenApiConfig` 中的 `OpenApiCustomizer` 在文档里移除了重复的兼容路径，因此文档仍准确展示 31 个接口；
+- `springdoc.paths-to-match: /api/**` 只收集业务接口。发布订单与提交评价接口同时兼容末尾带 `/` 的路径，`OpenApiConfig` 中的 `OpenApiCustomizer` 在文档里移除了重复的兼容路径，因此文档仍准确展示 36 个接口；
 - 统一响应的 OpenAPI schema 包含 `code`（响应状态码）、`message`（相关信息）和 `data`（业务数据）三个字段；
 - 文档端点位于 `/api/**` 之外，默认无需 JWT 即可打开；生产环境如不希望公开文档，可在 Nginx 或网关层限制访问；
 - Docker Compose 部署时，Nginx 会将 `/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**` 转发到后端，因此默认 `http://localhost:8080/doc.html` 同样可用。
 
-**验证**：`OpenApiIntegrationTest` 解析 `/v3/api-docs`，断言 31 个接口的 `operationId` 集合、每个接口的 summary/description/tag、JWT 安全标注、统一响应 `code/message/data` schema、上传接口的二进制 `file` 字段以及 `BearerAuth` 安全方案；同时验证 `/doc.html`、`/swagger-ui/index.html` 和 `/v3/api-docs/swagger-config` 在未登录时可访问。
+**验证**：`OpenApiIntegrationTest` 解析 `/v3/api-docs`，断言 36 个接口的 `operationId` 集合、每个接口的 summary/description/tag、JWT 安全标注、统一响应 `code/message/data` schema、上传接口的二进制 `file` 字段以及 `BearerAuth` 安全方案；同时验证 `/doc.html`、`/swagger-ui/index.html` 和 `/v3/api-docs/swagger-config` 在未登录时可访问。
 
 ### 10. 账号安全：密码强度、滑动验证与注销账户
 
@@ -548,15 +556,44 @@ LIMIT #{limit}
 
 - 新增登录后页面 `/me`（`views/Profile.vue`，顶部导航与用户菜单“我的”），展示账号资料，并提供“修改密码”和“注销账户”入口；
 - `PUT /api/user/password`：登录用户提交 `oldPassword`、`newPassword`；校验原密码后更新 BCrypt 密文，返回 `PasswordSecurityVO`。弱新密码仍可修改成功，但 `Result.message` 与 `data.weak=true` 给出安全性警告；
-- `DELETE /api/user/account`：需要登录、当前账号的登录密码、`captchaId`、`captchaX`。Service 依次校验滑动验证码、账号未注销且启用、非 ADMIN、密码正确、没有 `PENDING`/`ACCEPTED`/`DELIVERING` 进行中订单；管理员账号不支持自助注销，存在进行中订单返回 409；
-- 注销采用**逻辑注销 + 匿名化**：保留 `sys_user` 行以维持历史订单/轨迹/评价外键，设置 `deleted=1`、`deleted_at=NOW()`、`status=0`、`cert_status=0`，昵称改为“已注销用户”，手机号和头像清空，用户名改为 `deleted_<id>_<随机串>`，密码改为随机值；原用户名可重新注册，历史数据仍可追溯且不再暴露个人资料；
-- `AccountStatusInterceptor` 在每个受保护请求中按 token 的 `userId` 查询数据库，注销后旧 JWT 立即得到 401“账号已注销，请重新登录”，被禁用账号得到 403“账号已被禁用”；因此前端注销成功后会清除本地登录态并跳转登录页；
+- `DELETE /api/user/account`：需要登录、当前账号的登录密码、`captchaId`、`captchaX`。Service 依次校验滑动验证码、账号存在且启用、非 ADMIN、密码正确、没有 `PENDING`/`ACCEPTED`/`DELIVERING` 进行中订单；管理员账号不支持自助注销，存在进行中订单返回 409；
+- 注销采用**物理删除**：校验通过后，在同一事务内删除该用户发出的全部联系消息、该用户作为发布方或接单跑腿员的全部订单（订单轨迹、评价、订单联系消息随外键级联删除；其他用户订单轨迹中的操作人引用由外键置空），再删除该用户作为评价人或被评价人的剩余评价，最后 `DELETE FROM sys_user WHERE id=?`。数据库不再保留用户行、昵称、电话、头像、密码、历史订单、轨迹、评价或联系消息；原用户名可重新注册，联系电话也可以再次使用；
+- `AccountStatusInterceptor` 在每个受保护请求中按 token 的 `userId` 查询数据库；物理删除用户行后，旧 JWT 在下次请求时得到 401“账号已注销，请重新登录”，被禁用账号得到 403“账号已被禁用”；因此前端注销成功后会清除本地登录态并跳转登录页；
 - 前端“我的”页面的注销弹窗包含登录密码输入框和滑动验证码，失败时自动刷新验证码；管理员页面上注销按钮禁用并提示不支持自助注销。
 
 **数据库与迁移**
 
-- `sql/init.sql` 与 `backend/src/test/resources/schema-test.sql` 的 `sys_user` 表新增 `deleted`、`deleted_at` 字段；
-- 已初始化的旧库请执行 [sql/migration_20261220_account_security.sql](sql/migration_20261220_account_security.sql)，全新安装直接执行 `init.sql`。
+- 新版 `sql/init.sql` 与 `backend/src/test/resources/schema-test.sql` 的 `sys_user` 表**不再包含** `deleted`、`deleted_at` 字段，注销直接物理删除用户行；
+- 已执行过旧版 `migration_20261220_account_security.sql` 的数据库，请继续执行 [sql/migration_20261220_admin_contact.sql](sql/migration_20261220_admin_contact.sql) 和 [sql/migration_20261220_hard_delete_account.sql](sql/migration_20261220_hard_delete_account.sql)。后者会清理旧版逻辑注销留下的账号及其订单、评价、联系消息和轨迹引用，并移除 `deleted`、`deleted_at` 字段及约束；全新安装直接执行 `init.sql` 即可。
+
+### 11. 管理员更改订单状态
+
+管理员可在订单总览中点击“改状态”，选择任意有效目标状态（`PENDING`、`ACCEPTED`、`DELIVERING`、`DONE`、`REVIEWED`、`CANCELLED`）并确认：
+
+- 接口：`PUT /api/admin/order/{id}/status`，请求体 `{"status":"CANCELLED"}`，仅 `ADMIN` 可调用，成功返回统一的 `Result<OrderDetailVO>`；
+- Service 使用 `SELECT ... FOR UPDATE` 锁定订单；目标状态与当前状态相同时幂等返回详情，不新增轨迹或版本；状态变化时更新 `status` 并把 `version` 加 1；
+- 管理员调整不受普通 `OrderStatus.canTransfer` 状态机限制，通过 `recordAdminTrack` 写入 `管理员调整订单状态：<原状态> → <目标状态>` 轨迹，`operator_id` 为当前管理员用户 ID；
+- 目标状态为 `DONE` 或 `REVIEWED` 时，自动补齐缺失的 `publisher_confirm_time`、`runner_confirm_time`；该接口只更改订单状态，不自动生成评价、不修改信誉分，也不改动发布方/接单方和照片；
+- 普通用户接口仍完全遵守状态机；对应回归见 `AdminOrderStatusIntegrationTest`。
+
+### 12. 成为接单方必须提供电话，管理员可驳回申请
+
+- 注册 `role=RUNNER` 时 `phone` 必填，缺少电话返回 400“注册跑腿员必须提供电话”；注册后仍为已认证跑腿员，电话写入 `sys_user.phone`；
+- 普通用户调用 `POST /api/user/runner/apply` 时可提交 `{"phone":"..."}`；若用户资料中已有电话也可不重复提交，缺少电话返回 400“申请成为跑腿员必须提供电话”。提交成功后 `cert_status=1`（待审核）并保存电话；
+- 管理员调用 `PUT /api/admin/runner/{id}/cert`：`pass=true` 通过前会检查申请人的电话，缺少电话返回 400；`pass=false` 驳回申请，将角色保留为 `USER`、`cert_status=3`、保留已填电话，申请人可重新申请；
+- 管理员调用 `PUT /api/admin/user/{id}/role` 把用户设为 `RUNNER` 时同样检查电话，缺少电话返回 400；
+- 前端 `utils/runnerApply.js` 会在资料无电话时弹出输入框收集联系电话，`Hall.vue` 与顶部用户菜单的“申请跑腿员”入口共用；管理员 `RunnerAudit.vue` 的待审核列表展示电话并提供“通过/驳回”按钮；
+- 对应回归见 `RunnerApplicationIntegrationTest`（电话要求、申请、驳回、重新申请、通过，以及历史遗留无电话申请的拦截）。
+
+### 13. 发布方、接单方联系管理员
+
+- 新增 `contact_message` 表保存留言、管理员回复、处理状态（`PENDING`/`REPLIED`）、回复管理员和回复时间；发布方或当前接单跑腿员都可以就自己参与的订单给管理员留言，也可不关联订单提交一般咨询；
+- `POST /api/contact`（USER/RUNNER）：`content` 必填且最多 500 字；`orderId` 可选，不为空时当前用户必须是该订单发布方或接单跑腿员，否则返回 403“只能就自己参与的订单联系管理员”；
+- `GET /api/contact/my`（USER/RUNNER）：查询当前用户自己的留言及管理员回复，可按 `orderId` 筛选；普通用户之间相互不可见；
+- `GET /api/admin/contact/list`（ADMIN）：分页查询全部留言，支持 `status=PENDING/REPLIED` 筛选，待回复优先；`PUT /api/admin/contact/{id}/reply`（ADMIN）提交 `{"reply":"..."}` 保存回复、回复管理员与时间，并把状态置为 `REPLIED`；
+- 前端订单详情页在发布方或当前接单跑腿员身份下显示“联系管理员”按钮，弹出 `ContactAdminDialog.vue` 可填写留言、查看自己的历史留言及管理员回复；顶部用户菜单也提供一般“联系管理员”入口；管理后台新增 `/admin/contacts` 菜单与 `ContactMessages.vue` 列表/回复弹窗；
+- 留言内容、回复内容均最多 500 字；留言响应和列表字段为 `id、userId、username、nickname、userRole、orderId、orderNo、content、reply、status、repliedBy、repliedByName、repliedAt、createTime`；
+- 对应回归见 `ContactAdminIntegrationTest`；注销账户相关回归同时验证订单、评价、轨迹和联系消息的级联物理删除。
 
 ## 五、目录结构树
 
@@ -578,7 +615,7 @@ campus-runner/
 │       │   │   ├── config/                      # CORS、Jackson、PasswordEncoder、WebMvc（含 /uploads 映射）、SchedulingConfig、OpenAPI
 │       │   │   ├── controller/                  # 用户/验证码/任务类型/订单/评价/图片上传/管理员 Controller
 │       │   │   ├── dto/                         # 请求参数对象
-│       │   │   ├── entity/                      # SysUser、TaskType、OrderTask、OrderTrack、Review
+│       │   │   ├── entity/                      # SysUser、TaskType、OrderTask、OrderTrack、Review、ContactMessage
 │       │   │   ├── enums/
 │       │   │   │   └── OrderStatus.java         # 订单状态枚举与 canTransfer 状态机
 │       │   │   ├── interceptor/
@@ -594,12 +631,12 @@ campus-runner/
 │       │   │   └── vo/                          # 返回给前端的视图对象（含 UploadVO）
 │       │   └── resources/
 │       │       ├── application.yml              # 数据源、MyBatis、JWT、multipart、上传目录、超时自动取消、springdoc 配置（支持环境变量覆盖）
-│       │       └── mapper/                      # 6 个 MyBatis XML（订单、轨迹、评价、用户、类型、统计）
+│       │       └── mapper/                      # 7 个 MyBatis XML（订单、轨迹、评价、联系消息、用户、类型、统计）
 │       └── test/
 │           ├── java/com/campus/runner/
 │           │   ├── common/                      # Result、PageResult、BizException 等单元测试
 │           │   ├── enums/                       # OrderStatus 状态机单元测试
-│           │   ├── integration/                 # Auth/Captcha/AccountDeletion/Order/Review/Upload/OrderTimeout/CreditScore/OpenApi 集成测试
+│           │   ├── integration/                 # Auth/Captcha/AccountDeletion/Order/Review/Upload/OrderTimeout/CreditScore/AdminOrderStatus/ContactAdmin/RunnerApplication/OpenApi 集成测试
 │           │   ├── interceptor/                 # JwtInterceptor 测试
 │           │   ├── mapper/                      # Mapper XML 结构检查
 │           │   └── util/                        # JwtUtil 测试
@@ -616,9 +653,10 @@ campus-runner/
 │   ├── public/
 │   │   └── favicon.svg
 │   └── src/
-│       ├── api/                                 # user.js、captcha.js、order.js、taskType.js、review.js、admin.js、upload.js
+│       ├── api/                                 # user.js、captcha.js、order.js、taskType.js、review.js、contact.js、admin.js、upload.js
 │       ├── components/
 │       │   ├── PhotoUpload.vue                  # el-upload 图片上传、缩略图与大图预览
+│       │   ├── ContactAdminDialog.vue           # 联系管理员：提交留言、查看自己的留言与管理员回复
 │       │   ├── ReviewDialog.vue                 # 星级 + 文字评价弹窗（支持匿名评价）
 │       │   └── SliderCaptcha.vue                # 图像滑动验证码：拼图块拖动与刷新
 │       ├── layouts/
@@ -626,15 +664,15 @@ campus-runner/
 │       │   └── AdminLayout.vue                  # 管理端侧边菜单布局
 │       ├── router/index.js                      # 路由定义与登录/ADMIN 守卫
 │       ├── stores/user.js                       # Pinia 用户状态与持久化
-│       ├── utils/                               # request.js（Axios 封装）、dict.js（状态/角色字典）、password.js（密码强度规则）
+│       ├── utils/                               # request.js（Axios 封装）、dict.js（状态/角色字典）、password.js（密码强度规则）、runnerApply.js（申请时收集联系电话）
 │       ├── views/
 │       │   ├── Login.vue / Register.vue         # 登录、注册
 │       │   ├── Hall.vue                         # 任务大厅
 │       │   ├── Publish.vue                      # 发布订单（含快递单照片上传）
-│       │   ├── OrderDetail.vue                  # 订单详情、时间线、凭证预览、配送照片上传
+│       │   ├── OrderDetail.vue                  # 订单详情、时间线、凭证预览、配送照片上传、联系管理员
 │       │   ├── MyOrders.vue                     # 我的订单：跑腿员默认“我接的单”，其他角色默认“我发布的”
 │       │   ├── Profile.vue                      # “我的”：账号信息、修改密码、注销账户
-│       │   └── admin/                           # Dashboard、UserManage、RunnerAudit、OrderOverview
+│       │   └── admin/                           # Dashboard、UserManage、RunnerAudit、OrderOverview、ContactMessages
 │       ├── App.vue
 │       ├── main.js
 │       └── style.css
@@ -647,7 +685,9 @@ campus-runner/
 │   ├── migration_20261215_order_photos.sql      # 旧库升级：增加快递单/送达照片字段
 │   ├── migration_20261220_delivery_confirmation.sql  # 旧库升级：增加双方确认送达时间并归一化信誉分
 │   ├── migration_20261220_account_security.sql  # 旧库升级：增加账户注销标记与注销时间
-│   └── migration_20261220_anonymous_review.sql  # 旧库升级：review 增加匿名评价标记
+│   ├── migration_20261220_anonymous_review.sql  # 旧库升级：review 增加匿名评价标记
+│   ├── migration_20261220_admin_contact.sql     # 旧库升级：新增发布方/接单方联系管理员消息表
+│   └── migration_20261220_hard_delete_account.sql # 旧库升级：清理旧逻辑注销数据并移除 deleted/deleted_at
 ├── README.md
 ├── docker-compose.yml                           # MySQL + 后端 + Nginx 三服务编排
 ├── .env.example                                 # 部署环境变量模板
@@ -694,7 +734,7 @@ campus-runner/
 mysql -u root -p < sql/init.sql
 ```
 
-`sql/init.sql` 会创建 `campus_runner` 数据库、5 张业务表、索引、外键、CHECK 约束，并写入任务类型和 3 个演示账号。该脚本会先删表再重建，重复执行会清空这 5 张表的已有数据，请勿在有重要数据的库上直接执行。
+`sql/init.sql` 会创建 `campus_runner` 数据库、6 张业务表、索引、外键、CHECK 约束，并写入任务类型和 3 个演示账号。该脚本会先删表再重建，重复执行会清空这 6 张表的已有数据，请勿在有重要数据的库上直接执行。
 
 如果数据库已经用旧版 `init.sql` 初始化并希望保留现有数据，不要重新执行 `init.sql`，请按顺序执行尚未执行过的升级脚本（已执行过的请跳过，不要重复执行）：
 
@@ -703,11 +743,14 @@ mysql -u root -p < sql/migration_20261215_order_photos.sql
 mysql -u root -p < sql/migration_20261220_delivery_confirmation.sql
 mysql -u root -p < sql/migration_20261220_account_security.sql
 mysql -u root -p < sql/migration_20261220_anonymous_review.sql
+mysql -u root -p < sql/migration_20261220_admin_contact.sql
+mysql -u root -p < sql/migration_20261220_hard_delete_account.sql
 ```
 
 其中 `migration_20261220_delivery_confirmation.sql` 为订单表增加 `publisher_confirm_time`、`runner_confirm_time` 两个确认时间字段，把升级前已经处于 `DONE` / `REVIEWED` 的订单回填为双方已确认，并把历史版本可能超过 100 的信誉分归一化为 100。旧数据中的评价记录不会删除；新的评价规则由后端强制校验。
-`migration_20261220_account_security.sql` 为用户表增加 `deleted`、`deleted_at` 字段，用于支持账户注销后的匿名化保留与旧 token 拦截；已执行过任一脚本请跳过，不要重复执行。
+`migration_20261220_account_security.sql` 是旧版注销流程的历史脚本（增加 `deleted`、`deleted_at`），按顺序继续执行后面的迁移即可；`migration_20261220_hard_delete_account.sql` 会清理旧版逻辑注销账号并移除这两个字段及约束。已执行过任一脚本请跳过，不要重复执行。
 `migration_20261220_anonymous_review.sql` 为评价表增加 `anonymous` 字段（默认 0，历史评价保持展示发布方昵称）；新提交的评价可选择匿名展示。
+`migration_20261220_admin_contact.sql` 新建 `contact_message` 表，用于发布方/接单方联系管理员及管理员回复。
 
 如果本机 MySQL 的账号、密码或地址与默认配置不同，请修改 `backend/src/main/resources/application.yml`：
 
@@ -770,7 +813,7 @@ cd frontend
 npm run build
 ```
 
-当前后端完整测试套件共 64 个用例（28 个单元测试 + 36 个 MockMvc 集成测试），覆盖注册/登录、滑动验证码、弱密码警告与密码修改、账户注销及旧 token 失效、JWT、RBAC、401/403、发单、任务大厅接单后保留任务信息与完成后退出大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双方确认送达、仅发布方评价跑腿员与匿名评价、信誉分 0～100 上下限及低于 60 分停止接单、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信誉分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
+当前后端完整测试套件共 72 个用例（28 个单元测试 + 44 个 MockMvc 集成测试），覆盖注册/登录、滑动验证码、弱密码警告与密码修改、账户注销物理删除及旧 token 失效、JWT、RBAC、401/403、发单、任务大厅接单后保留任务信息与完成后退出大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双方确认送达与发布方先确认默认送达、仅发布方评价跑腿员与匿名评价、管理员更改订单状态、跑腿员申请必须提供电话与管理员驳回/通过、发布方与接单方联系管理员及管理员回复、信誉分 0～100 上下限及低于 60 分停止接单、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信誉分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 八、默认测试账号
 
@@ -786,7 +829,7 @@ npm run build
 
 ## 九、接口清单
 
-全部 31 个业务接口均已添加 OpenAPI 注解，后端启动后可通过 Knife4j `http://localhost:8080/doc.html`、Swagger UI `http://localhost:8080/swagger-ui.html` 或 OpenAPI JSON `http://localhost:8080/v3/api-docs` 查看和在线调试；文档的详细说明见“四、核心设计亮点 → OpenAPI 交互式接口文档”。
+全部 36 个业务接口均已添加 OpenAPI 注解，后端启动后可通过 Knife4j `http://localhost:8080/doc.html`、Swagger UI `http://localhost:8080/swagger-ui.html` 或 OpenAPI JSON `http://localhost:8080/v3/api-docs` 查看和在线调试；文档的详细说明见“四、核心设计亮点 → OpenAPI 交互式接口文档”。
 
 ### 通用约定
 
@@ -809,17 +852,17 @@ npm run build
 - 分页接口返回的 `data` 中包含 `total`、`list`、`pageNum`、`pageSize`；
 - “登录用户”指 `USER`、`RUNNER`、`ADMIN` 中任一已登录账号；`@RequireRole` 的角色校验之外，Service 还会做订单归属、订单参与方、跑腿员认证状态等业务校验。
 
-### 接口列表（共 31 个）
+### 接口列表（共 36 个）
 
 | 模块 | 方法 | 路径 | 说明 | 所需角色 |
 | --- | --- | --- | --- | --- |
-| 用户 | POST | `/api/user/register` | 用户注册：需提交有效 `captchaId`、`captchaX`；用户名唯一、密码可重复；role 缺省 USER，支持 USER/RUNNER，禁止注册 ADMIN；弱密码仍可注册，但返回 `passwordSecurity` 与警告信息 | 公开 |
+| 用户 | POST | `/api/user/register` | 用户注册：需提交有效 `captchaId`、`captchaX`；用户名唯一、密码可重复；role 缺省 USER，支持 USER/RUNNER（注册 RUNNER 时 phone 必填），禁止注册 ADMIN；弱密码仍可注册，但返回 `passwordSecurity` 与警告信息 | 公开 |
 | 用户 | POST | `/api/user/login` | 账号密码登录，返回 JWT 与用户信息 | 公开 |
 | 用户 | GET | `/api/user/info` | 查询当前登录用户信息 | 登录用户 |
 | 用户 | PUT | `/api/user/profile` | 修改当前用户昵称、手机号、头像 | 登录用户 |
 | 用户 | PUT | `/api/user/password` | 修改登录密码：提交 `oldPassword`、`newPassword`；校验原密码后更新并返回新密码的 `PasswordSecurityVO`（弱新密码会警告） | 登录用户 |
-| 用户 | DELETE | `/api/user/account` | 注销当前账户：提交登录密码、`captchaId`、`captchaX`；管理员不支持、有进行中订单返回 409；注销后匿名化资料、旧 token 立即失效 | 登录用户（仅 USER、RUNNER） |
-| 用户 | POST | `/api/user/runner/apply` | 提交跑腿员认证申请，`cert_status` 变为 1 | USER |
+| 用户 | DELETE | `/api/user/account` | 注销当前账户：提交登录密码、`captchaId`、`captchaX`；管理员不支持、有进行中订单返回 409；注销会物理删除该用户及关联的订单、轨迹、评价、联系消息，旧 token 立即失效 | 登录用户（仅 USER、RUNNER） |
+| 用户 | POST | `/api/user/runner/apply` | 提交跑腿员认证申请（`cert_status=1`）；可传 `phone` 或在资料中已有电话，未提供电话返回 400；管理员可用 `pass=false` 驳回申请 | USER |
 | 任务类型 | GET | `/api/task-type/list` | 查询任务类型列表，供发单页和筛选使用 | 登录用户 |
 | 验证码 | GET | `/api/captcha/slider` | 获取图像滑动验证码：返回背景图、拼图块（PNG data URL）、`captchaId`、尺寸和 `maxOffset`；120 秒有效、一次性消费，不返回目标位置 | 公开 |
 | 文件上传 | POST | `/api/upload/image` | multipart 上传图片，字段 `file`；仅支持 JPG/PNG/GIF/WebP、单张最多 5MB，保存到本地上传目录并返回 URL | 登录用户 |
@@ -831,35 +874,40 @@ npm run build
 | 订单 | PUT | `/api/order/{id}/cancel` | 取消订单；PENDING 可直接取消，ACCEPTED 必须传 `reason` | USER、RUNNER（仅发布方） |
 | 订单 | PUT | `/api/order/{id}/grab` | 抢单；使用 `status=PENDING` + `version` 乐观锁；信誉分低于 60 返回 403 并暂停接单 | RUNNER（已认证、启用、信誉分 ≥ 60，且不能抢自己的订单） |
 | 订单 | PUT | `/api/order/{id}/deliver` | 开始配送，ACCEPTED → DELIVERING；请求体可选，可传 `delivery_photo` 保存送达照片 URL | RUNNER（当前接单跑腿员） |
-| 订单 | PUT | `/api/order/{id}/confirm` | 双方确认送达：发布方调用表示确认收货、接单跑腿员调用表示确认送达；双方都确认后 DELIVERING → DONE，单方确认时仍为 DELIVERING；响应中的 `publisherConfirmTime`、`runnerConfirmTime` 记录各自确认时间 | USER、RUNNER（仅订单发布方或当前接单跑腿员） |
+| 订单 | PUT | `/api/order/{id}/confirm` | 双方确认送达：发布方调用表示确认收货、接单跑腿员调用表示确认送达；跑腿员先确认时保持 DELIVERING，待发布方确认后 DONE；发布方先确认时系统默认送达完成并自动补记跑腿员确认时间，直接 DONE，无需跑腿员再次确认；响应中的 `publisherConfirmTime`、`runnerConfirmTime` 记录确认时间 | USER、RUNNER（仅订单发布方或当前接单跑腿员） |
 | 评价 | POST | `/api/review` | 发布方评价接单跑腿员，body 包含 `order_id`、`score`、`content`，可选 `anonymous`（默认 false，true 为匿名评价）；订单必须 DONE，每单一次；提交后订单变为 REVIEWED 并按 `score-3` 调整跑腿员信誉分（0～100） | 登录用户（仅订单发布方；跑腿员不能评价发布方） |
 | 评价 | GET | `/api/review/order/{id}` | 查询某订单的评价（当前为发布方评价跑腿员，兼容历史评价数据）；匿名评价返回 `anonymous=true`、`reviewerId=null`、`reviewerNickname=匿名用户` | 登录用户 |
+| 联系管理员 | POST | `/api/contact` | 发布方或接单方联系管理员：提交 `content`（必填，最多500字），可传 `orderId` 关联自己参与的订单，非参与方返回 403；成功返回留言对象（含状态 PENDING） | USER、RUNNER |
+| 联系管理员 | GET | `/api/contact/my` | 查看当前用户自己的联系管理员记录及管理员回复，可用 `orderId` 筛选；倒序返回列表 | USER、RUNNER |
 | 管理员-用户 | GET | `/api/admin/user/list` | 用户分页列表，支持 `role`、`username` 模糊筛选 | ADMIN |
 | 管理员-用户 | PUT | `/api/admin/user/{id}/status` | 启用/禁用用户，body 传 `status`（1/0） | ADMIN |
-| 管理员-用户 | PUT | `/api/admin/user/{id}/role` | 调整用户角色，同步 `cert_status` | ADMIN |
+| 管理员-用户 | PUT | `/api/admin/user/{id}/role` | 调整用户角色，同步 `cert_status`；设为 RUNNER 时用户必须已有联系电话，否则返回 400 | ADMIN |
 | 管理员-审核 | GET | `/api/admin/runner/pending` | 查询待审核跑腿员列表 | ADMIN |
-| 管理员-审核 | PUT | `/api/admin/runner/{id}/cert` | 审核跑腿员认证，body 传 `pass`（true 通过 / false 驳回） | ADMIN |
+| 管理员-审核 | PUT | `/api/admin/runner/{id}/cert` | 审核跑腿员认证，body 传 `pass`（true 通过 / false 驳回）；驳回后保留 USER 角色与电话供重新申请，通过前校验电话必填 | ADMIN |
 | 管理员-订单 | GET | `/api/admin/order/list` | 全平台订单总览，支持 `status`、`startTime`、`endTime`、分页 | ADMIN |
+| 管理员-订单 | PUT | `/api/admin/order/{id}/status` | 管理员更改订单状态，body 传 `status`（任意有效订单状态）；不受普通状态机限制，写管理员轨迹、版本号加1；DONE/REVIEWED 自动补齐确认时间 | ADMIN |
+| 管理员-联系消息 | GET | `/api/admin/contact/list` | 管理员查看联系消息，可按 `status`（PENDING/REPLIED）筛选，支持分页，待回复优先 | ADMIN |
+| 管理员-联系消息 | PUT | `/api/admin/contact/{id}/reply` | 管理员回复留言，body 传 `reply`（必填，最多500字）；保存回复管理员、回复时间并将状态置为 REPLIED | ADMIN |
 | 管理员-统计 | GET | `/api/admin/stats/overview` | 平台汇总指标：用户数、跑腿员数、订单数、完成率、交易额等 | ADMIN |
 | 管理员-统计 | GET | `/api/admin/stats/task-type-dist` | 各任务类型订单数量分布，用于饼图 | ADMIN |
 | 管理员-统计 | GET | `/api/admin/stats/daily-orders?days=7` | 最近 N 天每日订单量，`days` 范围为 1～30 | ADMIN |
 | 管理员-统计 | GET | `/api/admin/stats/runner-rank?limit=10` | 跑腿员接单量排行，`limit` 范围为 1～100 | ADMIN |
 
-补充：管理端四个 Controller 都在类级别使用 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能降级自己。图片上传接口返回的 `url` 在订单中保存为相对路径，图片本身由 `/uploads/**` 静态资源映射提供；如需完整地址可直接使用上传响应中的 `fullUrl`。接口权限实现细节和测试覆盖可在 `backend/src/main/java/com/campus/runner/controller/`、`backend/src/main/java/com/campus/runner/controller/UploadController.java`、`backend/src/main/java/com/campus/runner/interceptor/JwtInterceptor.java` 以及 [docs/TESTING.md](docs/TESTING.md) 中查看。
+补充：`AdminUserController`、`RunnerAuditController`、`AdminOrderController`、`AdminContactController`、`StatsController` 都在类级别使用 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能降级自己。图片上传接口返回的 `url` 在订单中保存为相对路径，图片本身由 `/uploads/**` 静态资源映射提供；如需完整地址可直接使用上传响应中的 `fullUrl`。接口权限实现细节和测试覆盖可在 `backend/src/main/java/com/campus/runner/controller/`、`backend/src/main/java/com/campus/runner/controller/UploadController.java`、`backend/src/main/java/com/campus/runner/interceptor/JwtInterceptor.java` 以及 [docs/TESTING.md](docs/TESTING.md) 中查看。
 
 超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
 
-送达确认与评价规则复用既有接口，不新增 HTTP 接口：`PUT /api/order/{id}/confirm` 由发布方和跑腿员分别调用；`POST /api/review` 仅允许发布方调用。订单详情响应在原有字段基础上增加 `publisherConfirmTime`、`runnerConfirmTime`。
+送达确认与评价规则复用既有接口，不新增 HTTP 接口：`PUT /api/order/{id}/confirm` 由发布方或接单跑腿员调用；若发布方先确认收货，系统默认送达完成并自动补记跑腿员确认时间，订单直接进入 `DONE`；若跑腿员先确认送达，仍需等待发布方确认收货。`POST /api/review` 仅允许发布方调用。订单详情响应包含 `publisherConfirmTime`、`runnerConfirmTime`。
 
-前端“我的订单”页签按角色默认选中：`RUNNER` 进入“我的订单”默认展示“我接的单”（调用 `GET /api/order/my-taken`，页签顺序也将“我接的单”排在前），仍可手动切换到“我发布的”；`USER` / `ADMIN` 默认展示“我发布的”。发单成功后的跳转使用 `/my?tab=published` 保留明确选择，`?tab=taken` 可直达我接的单。本次修复只调整前端页签的默认值与路由同步，不新增或修改接口，接口总数仍为 31 个，响应仍为统一的 `Result{code,message,data}`。
+前端“我的订单”页签按角色默认选中：`RUNNER` 进入“我的订单”默认展示“我接的单”（调用 `GET /api/order/my-taken`，页签顺序也将“我接的单”排在前），仍可手动切换到“我发布的”；`USER` / `ADMIN` 默认展示“我发布的”。发单成功后的跳转使用 `/my?tab=published` 保留明确选择，`?tab=taken` 可直达我接的单。该修复只调整前端页签的默认值与路由同步，不新增接口；响应仍为统一的 `Result{code,message,data}`。
 
-本轮账号安全新增 3 个接口：`GET /api/captcha/slider`（公开）、`PUT /api/user/password`、`DELETE /api/user/account`，接口清单从 28 个增至 31 个。注册接口的 `RegisterVO` 在用户信息之外新增 `passwordSecurity`（`strength`、`weak`、`message`、`suggestions`），弱密码会同时体现在 `Result.message` 中。注销和密码接口同样返回统一 `Result{code,message,data}`，失败时 `data=null`；完整接口列表以本节表格和 Knife4j 文档为准。
+上一轮账号安全新增 3 个接口：`GET /api/captcha/slider`（公开）、`PUT /api/user/password`、`DELETE /api/user/account`；本轮新增管理员改状态 1 个和联系管理员 4 个接口，接口清单现为 **36 个**。注册接口的 `RegisterVO` 在用户信息之外新增 `passwordSecurity`（`strength`、`weak`、`message`、`suggestions`），弱密码会同时体现在 `Result.message` 中。注销和密码接口同样返回统一 `Result{code,message,data}`，失败时 `data=null`；完整接口列表以本节表格和 Knife4j 文档为准。
 
 信誉分字段 `publisherCreditScore` 已补充到任务大厅及订单列表/详情返回对象中，字段值由服务端实时读取 `sys_user.credit_score`，取值范围 0～100；用户自身信誉分仍通过 `GET /api/user/info` 的 `creditScore` 返回。信誉分低于 60 的跑腿员调用 `/api/order/{id}/grab` 获取 HTTP 403、`code=403`、`message=信誉分低于 60，已暂停接单`，接口数量和路径不变。
 
-Docker 部署不会修改 HTTP 接口，接口清单为上述 31 个；Nginx 托管前端静态资源，并将 `/api`、`/uploads` 及接口文档路径转发到后端。
+Docker 部署不会修改 HTTP 接口，接口清单为上述 36 个；Nginx 托管前端静态资源，并将 `/api`、`/uploads` 及接口文档路径转发到后端。
 
-OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页面；接口文档及其静态资源端点（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）不计入上述 31 个业务接口。各接口的 OpenAPI 元数据、参数/返回模型和 JWT 安全标注已全部补齐。
+OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页面；接口文档及其静态资源端点（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）不计入上述 36 个业务接口。各接口的 OpenAPI 元数据、参数/返回模型和 JWT 安全标注已全部补齐。
 
 ## 十、功能截图占位
 
@@ -970,8 +1018,8 @@ http://localhost:8080
 接口文档同样通过 Nginx 暴露：`http://localhost:8080/doc.html`（Knife4j）、`http://localhost:8080/swagger-ui.html`（Swagger UI）、`http://localhost:8080/v3/api-docs`（OpenAPI JSON）。
 
 - 默认只暴露 Nginx 的 `${WEB_PORT:-8080}` 到宿主机；MySQL 和后端仅在 Compose 内部网络可达；
-- Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads`、`/doc.html`、`/webjars/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs/**` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，31 个接口及统一 `Result{code,message,data}` 响应保持不变；
-- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 64 个测试全部通过）；
+- Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads`、`/doc.html`、`/webjars/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs/**` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，36 个接口及统一 `Result{code,message,data}` 响应保持不变；
+- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 72 个测试全部通过）；
 - MySQL 数据持久化在 `mysql_data` 卷，上传图片持久化在 `backend_uploads` 卷；`sql/init.sql` 只在首次创建空数据卷时执行；
 - 需要重置演示数据时执行 `docker compose down -v`，然后重新执行 `docker compose up -d --build`（会删除数据库和上传文件）；
 - 默认演示账号仍为 `admin/admin123`、`student/student123`、`runner01/runner123`。

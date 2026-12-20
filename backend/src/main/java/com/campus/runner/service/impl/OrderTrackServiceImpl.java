@@ -40,6 +40,19 @@ public class OrderTrackServiceImpl implements OrderTrackService {
             throw new IllegalStateException("非法的订单状态流转：" + from + " -> " + to);
         }
 
+        insertTrack(orderId, from, to, description);
+    }
+
+    @Override
+    @Transactional
+    public void recordAdminTrack(Long orderId, OrderStatus from, OrderStatus to, String description) {
+        if (orderId == null || from == null || to == null || !StringUtils.hasText(description)) {
+            throw new IllegalArgumentException("订单轨迹参数不完整");
+        }
+        insertTrack(orderId, from, to, description);
+    }
+
+    private void insertTrack(Long orderId, OrderStatus from, OrderStatus to, String description) {
         OrderTrack track = new OrderTrack();
         track.setOrderId(orderId);
         track.setFromStatus(from);

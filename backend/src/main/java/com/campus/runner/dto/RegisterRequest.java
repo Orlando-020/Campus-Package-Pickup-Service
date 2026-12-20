@@ -31,9 +31,9 @@ public class RegisterRequest {
     private String nickname;
 
     /**
-     * 手机号，可为空。
+     * 手机号，普通用户可为空；注册 RUNNER 时必填。
      */
-    @Schema(description = "手机号，可为空", example = "13800000000")
+    @Schema(description = "手机号：普通用户可为空；注册 RUNNER 时必填", example = "13800000000")
     private String phone;
 
     /**
