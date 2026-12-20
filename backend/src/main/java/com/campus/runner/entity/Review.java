@@ -24,5 +24,10 @@ public class Review {
 
     private String roleType;
 
+    /**
+     * 是否匿名评价：true 时评价列表中隐藏评价人身份，展示为“匿名用户”。
+     */
+    private Boolean anonymous;
+
     private LocalDateTime createTime;
 }

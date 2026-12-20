@@ -7,10 +7,10 @@
 校园里经常出现“快递点离宿舍太远、课程太满没时间取件、临时需要代买或代送文件”等情况，而愿意顺路帮忙的同学缺少统一的信息发布与任务结算渠道。本项目将零散的校园跑腿需求集中到一个平台中，提供**发单、抢单、配送、确认、评价**的完整闭环：
 
 - **发单**：用户选择任务类型（取快递、代买、代送文件、打印、排队、其他），填写取件地址、送达地址、赏金、期望完成时间、联系方式和备注，并可上传快递单照片作为取件凭证；
-- **抢单**：已认证跑腿员在任务大厅按类型筛选、按赏金或发布时间排序，使用乐观锁抢单，保证同一订单只会被一个人抢到；接单后任务摘要仍保留在任务大厅展示，并更新为对应状态；
+- **抢单**：已认证跑腿员在任务大厅按类型筛选、按赏金或发布时间排序，使用乐观锁抢单，保证同一订单只会被一个人抢到；接单后任务摘要仍保留在任务大厅展示并更新为对应状态，双方确认完成后订单退出大厅、不再占用大厅资源；
 - **配送**：接单跑腿员开始配送并可上传送达照片，发布方可实时查看订单时间线、凭证照片和状态；
 - **完成**：配送完成后需要接单跑腿员确认送达、发布方确认收货，双方都确认后订单才进入 `DONE`（已完成待评价）；
-- **评价**：仅发布方对跑腿员评价，跑腿员不能给发布方打分；评价提交后订单进入 `REVIEWED` 终态；
+- **评价**：仅发布方对跑腿员评价，跑腿员不能给发布方打分；发布方可选择匿名评价（展示为“匿名用户”且隐藏评价人 ID/昵称）；评价提交后订单进入 `REVIEWED` 终态；
 - **信誉分**：默认 100 分、最高 100 分、最低 0 分；好评加分、差评扣分，用户取消和超时自动取消按规则扣分；跑腿员信誉分低于 60 分暂停接单，任务大厅展示发布者当前信誉分。
 - **账号安全**：注册时用户名全局唯一，密码允许重复但会进行强度评估；安全性过低时提示尽快修改，建议使用大小写字母、数字和特殊字符组合（长度至少 8 位）。注册与注销账户均需通过图像滑动验证码；“我的”页面提供修改密码和注销账户入口。
 - **超时自动取消**：Spring `@Scheduled` 定时任务扫描超过期望完成时间 + X 仍停留在 `PENDING`/`ACCEPTED` 的订单，自动置为 `CANCELLED` 并追加系统轨迹。
@@ -150,7 +150,7 @@
 
 - `PENDING` 和 `ACCEPTED` 是仅有的两个可取消状态；`DELIVERING` 开始后不再允许直接取消，`REVIEWED` 和 `CANCELLED` 是终态；
 - `DONE` 与 `REVIEWED` 分开，是为了表达“配送已由双方确认完成、发布方尚未评价”与“发布方评价完成、交易闭环结束”这两个业务阶段；
-- 任务大厅保留所有未取消且非当前用户发布的订单：接单后 `ACCEPTED`、`DELIVERING`、`DONE`、`REVIEWED` 的摘要信息仍会展示，`CANCELLED` 不展示；只有 `PENDING` 可抢单。只有 `DONE` 订单允许发布方提交评价；信誉分低于 60 的跑腿员不能抢单，恰好 60 分仍可抢单；状态与操作不符时统一返回 HTTP 409 和明确提示；
+- 任务大厅只展示进行中的订单：`PENDING`、`ACCEPTED`、`DELIVERING`（接单后任务摘要仍保留展示）；双方确认完成变为 `DONE` 后订单立即退出任务大厅，`REVIEWED`、`CANCELLED` 也不展示，但完成后订单仍保留在双方的“我的订单”中用于查看历史与发布方评价。只有 `PENDING` 可抢单；只有 `DONE` 订单允许发布方提交评价；信誉分低于 60 的跑腿员不能抢单，恰好 60 分仍可抢单；状态与操作不符时统一返回 HTTP 409 和明确提示；
 - 抢单使用乐观锁条件更新；取消、开始配送、双方确认送达、提交评价等需要多重校验的操作使用 `SELECT ... FOR UPDATE` 行锁，并在事务内重新读取订单状态，防止并发状态变更产生脏写；
 - 除发布方手动取消外，后台定时任务会对超过期望完成时间 + X 仍为 `PENDING`/`ACCEPTED` 的订单执行系统自动取消；自动取消同样通过状态机校验并写入轨迹，其 `operator_id` 为空；
 - 每次合法状态变更都会追加一条 `order_track` 记录，状态和轨迹不可分割。
@@ -304,6 +304,7 @@ public Result<OrderDetailVO> grab(@PathVariable("id") Long id,
 
 - 评价人必须是订单发布方，被评人是该订单的接单跑腿员；跑腿员或其他用户调用 `POST /api/review` 返回 403“仅发布方可以评价接单跑腿员”；
 - 评分 `score` 为 1～5 分，`content` 为文字评价，可为空（服务端做长度校验）；
+- 请求可选 `anonymous`（默认 `false`）：发布方可以选择匿名评价。为 `true` 时数据库仍保存真实 `reviewer_id` 以保证每单一次的唯一约束与审计，但接口返回和评价列表会隐藏评价人身份：`reviewerId=null`、`reviewerNickname=匿名用户`、`anonymous=true`；前端显示“匿名评价”标签，不展示发布方昵称；
 - 评价类型固定为 `USER_TO_RUNNER`（发布方评价跑腿员），不再接受 `RUNNER_TO_USER`；
 - 同一订单、同一评价人只能评价一次：Service 先检查是否已评价，`review` 表再通过唯一索引 `uk_review_order_reviewer (order_id, reviewer_id)` 兜底，重复请求返回 409；
 - 仅 `DONE` 状态可以评价；提交成功后，跑腿员信誉分立即按规则变化，订单由 `DONE` 变为 `REVIEWED`，并写入 `发布方评价完成` 轨迹；不再存在等待第二份评价的中间状态。
@@ -330,7 +331,7 @@ WHERE id = #{id}
 发布方提交评价
   → 参数校验 + 仅发布方可评价 + 订单必须为 DONE
   → 锁定订单行（SELECT ... FOR UPDATE）
-  → 插入 review（USER_TO_RUNNER，唯一键防重复）
+  → 插入 review（USER_TO_RUNNER，记录 anonymous 匿名标记，唯一键防重复）
   → 更新被评跑腿员 credit_score（score - 3，最终截断到 0～100）
   → DONE → REVIEWED，写入“发布方评价完成”轨迹
 ```
@@ -491,7 +492,7 @@ LIMIT #{limit}
 
 **任务大厅展示**：
 
-- 任务大厅返回未取消的订单（`PENDING`、`ACCEPTED`、`DELIVERING`、`DONE`、`REVIEWED`），接单后任务信息继续保留展示；响应仍排除当前用户自己发布的订单；前端只有 `PENDING` 状态显示“抢单”按钮，当前接单跑腿员可点击“查看我的接单”；
+- 任务大厅只返回进行中订单（`PENDING`、`ACCEPTED`、`DELIVERING`）：接单后任务信息继续保留展示，双方确认完成进入 `DONE` 后订单自动退出大厅（`REVIEWED`、`CANCELLED` 同样不展示），但完成后仍可在“我的订单”中查看与评价；响应仍排除当前用户自己发布的订单；前端只有 `PENDING` 状态显示“抢单”按钮，当前接单跑腿员可点击“查看我的接单”；
 - `OrderListVO` 新增 `publisherCreditScore` 字段，由 `OrderServiceImpl.fillOrderListFields` 在组装订单摘要时从发布者用户记录回填；
 - 任务大厅、我的订单、管理员订单总览以及订单详情都会返回该字段（无需新增 HTTP 接口）；
 - 前端 `Hall.vue` 在任务卡片的发布者信息旁展示“发布者信誉分”，并按分数显示颜色：90 分及以上绿色、60～89 分橙色、60 分以下红色；
@@ -618,7 +619,7 @@ campus-runner/
 │       ├── api/                                 # user.js、captcha.js、order.js、taskType.js、review.js、admin.js、upload.js
 │       ├── components/
 │       │   ├── PhotoUpload.vue                  # el-upload 图片上传、缩略图与大图预览
-│       │   ├── ReviewDialog.vue                 # 星级 + 文字评价弹窗
+│       │   ├── ReviewDialog.vue                 # 星级 + 文字评价弹窗（支持匿名评价）
 │       │   └── SliderCaptcha.vue                # 图像滑动验证码：拼图块拖动与刷新
 │       ├── layouts/
 │       │   ├── Layout.vue                       # 用户端顶部导航布局
@@ -645,7 +646,8 @@ campus-runner/
 │   ├── init.sql                                 # 建库、建表、索引、CHECK、外键、测试账号和任务类型
 │   ├── migration_20261215_order_photos.sql      # 旧库升级：增加快递单/送达照片字段
 │   ├── migration_20261220_delivery_confirmation.sql  # 旧库升级：增加双方确认送达时间并归一化信誉分
-│   └── migration_20261220_account_security.sql  # 旧库升级：增加账户注销标记与注销时间
+│   ├── migration_20261220_account_security.sql  # 旧库升级：增加账户注销标记与注销时间
+│   └── migration_20261220_anonymous_review.sql  # 旧库升级：review 增加匿名评价标记
 ├── README.md
 ├── docker-compose.yml                           # MySQL + 后端 + Nginx 三服务编排
 ├── .env.example                                 # 部署环境变量模板
@@ -700,10 +702,12 @@ mysql -u root -p < sql/init.sql
 mysql -u root -p < sql/migration_20261215_order_photos.sql
 mysql -u root -p < sql/migration_20261220_delivery_confirmation.sql
 mysql -u root -p < sql/migration_20261220_account_security.sql
+mysql -u root -p < sql/migration_20261220_anonymous_review.sql
 ```
 
 其中 `migration_20261220_delivery_confirmation.sql` 为订单表增加 `publisher_confirm_time`、`runner_confirm_time` 两个确认时间字段，把升级前已经处于 `DONE` / `REVIEWED` 的订单回填为双方已确认，并把历史版本可能超过 100 的信誉分归一化为 100。旧数据中的评价记录不会删除；新的评价规则由后端强制校验。
 `migration_20261220_account_security.sql` 为用户表增加 `deleted`、`deleted_at` 字段，用于支持账户注销后的匿名化保留与旧 token 拦截；已执行过任一脚本请跳过，不要重复执行。
+`migration_20261220_anonymous_review.sql` 为评价表增加 `anonymous` 字段（默认 0，历史评价保持展示发布方昵称）；新提交的评价可选择匿名展示。
 
 如果本机 MySQL 的账号、密码或地址与默认配置不同，请修改 `backend/src/main/resources/application.yml`：
 
@@ -766,7 +770,7 @@ cd frontend
 npm run build
 ```
 
-当前后端完整测试套件共 63 个用例（28 个单元测试 + 35 个 MockMvc 集成测试），覆盖注册/登录、滑动验证码、弱密码警告与密码修改、账户注销及旧 token 失效、JWT、RBAC、401/403、发单、任务大厅接单后保留任务信息、乐观锁并发抢单、非法状态流转、越权取消/确认、双方确认送达、仅发布方评价跑腿员、信誉分 0～100 上下限及低于 60 分停止接单、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信誉分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
+当前后端完整测试套件共 64 个用例（28 个单元测试 + 36 个 MockMvc 集成测试），覆盖注册/登录、滑动验证码、弱密码警告与密码修改、账户注销及旧 token 失效、JWT、RBAC、401/403、发单、任务大厅接单后保留任务信息与完成后退出大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双方确认送达、仅发布方评价跑腿员与匿名评价、信誉分 0～100 上下限及低于 60 分停止接单、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信誉分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 八、默认测试账号
 
@@ -820,7 +824,7 @@ npm run build
 | 验证码 | GET | `/api/captcha/slider` | 获取图像滑动验证码：返回背景图、拼图块（PNG data URL）、`captchaId`、尺寸和 `maxOffset`；120 秒有效、一次性消费，不返回目标位置 | 公开 |
 | 文件上传 | POST | `/api/upload/image` | multipart 上传图片，字段 `file`；仅支持 JPG/PNG/GIF/WebP、单张最多 5MB，保存到本地上传目录并返回 URL | 登录用户 |
 | 订单 | POST | `/api/order` | 发布订单，初始状态为 PENDING，并写入创建轨迹；可传 `waybill_photo` 保存快递单照片 URL | USER、RUNNER |
-| 订单 | GET | `/api/order/hall` | 任务大厅：返回所有未取消且排除自己发布的订单（PENDING、ACCEPTED、DELIVERING、DONE、REVIEWED），接单后仍保留任务摘要信息；仅 PENDING 可抢单；支持 `task_type_id`、`sortBy`、`sortOrder`、分页；每条订单包含 `publisherCreditScore` | 登录用户 |
+| 订单 | GET | `/api/order/hall` | 任务大厅：返回所有进行中且排除自己发布的订单（PENDING、ACCEPTED、DELIVERING），接单后仍保留任务摘要信息；双方确认完成变为 DONE 后订单退出大厅（REVIEWED、CANCELLED 也不展示），但保留在“我的订单”中；仅 PENDING 可抢单；支持 `task_type_id`、`sortBy`、`sortOrder`、分页；每条订单包含 `publisherCreditScore` | 登录用户 |
 | 订单 | GET | `/api/order/my-published` | 查询我发布的订单，支持状态筛选和分页 | USER、RUNNER |
 | 订单 | GET | `/api/order/my-taken` | 查询我接的单，支持状态筛选和分页 | RUNNER（已认证且启用） |
 | 订单 | GET | `/api/order/{id}` | 订单详情、轨迹、双方确认送达时间（`publisherConfirmTime`、`runnerConfirmTime`）和评价信息 | 登录用户（发布方、接单方或 ADMIN） |
@@ -828,8 +832,8 @@ npm run build
 | 订单 | PUT | `/api/order/{id}/grab` | 抢单；使用 `status=PENDING` + `version` 乐观锁；信誉分低于 60 返回 403 并暂停接单 | RUNNER（已认证、启用、信誉分 ≥ 60，且不能抢自己的订单） |
 | 订单 | PUT | `/api/order/{id}/deliver` | 开始配送，ACCEPTED → DELIVERING；请求体可选，可传 `delivery_photo` 保存送达照片 URL | RUNNER（当前接单跑腿员） |
 | 订单 | PUT | `/api/order/{id}/confirm` | 双方确认送达：发布方调用表示确认收货、接单跑腿员调用表示确认送达；双方都确认后 DELIVERING → DONE，单方确认时仍为 DELIVERING；响应中的 `publisherConfirmTime`、`runnerConfirmTime` 记录各自确认时间 | USER、RUNNER（仅订单发布方或当前接单跑腿员） |
-| 评价 | POST | `/api/review` | 发布方评价接单跑腿员，body 包含 `order_id`、`score`、`content`；订单必须 DONE，每单一次；提交后订单变为 REVIEWED 并按 `score-3` 调整跑腿员信誉分（0～100） | 登录用户（仅订单发布方；跑腿员不能评价发布方） |
-| 评价 | GET | `/api/review/order/{id}` | 查询某订单的评价（当前为发布方评价跑腿员，兼容历史评价数据） | 登录用户 |
+| 评价 | POST | `/api/review` | 发布方评价接单跑腿员，body 包含 `order_id`、`score`、`content`，可选 `anonymous`（默认 false，true 为匿名评价）；订单必须 DONE，每单一次；提交后订单变为 REVIEWED 并按 `score-3` 调整跑腿员信誉分（0～100） | 登录用户（仅订单发布方；跑腿员不能评价发布方） |
+| 评价 | GET | `/api/review/order/{id}` | 查询某订单的评价（当前为发布方评价跑腿员，兼容历史评价数据）；匿名评价返回 `anonymous=true`、`reviewerId=null`、`reviewerNickname=匿名用户` | 登录用户 |
 | 管理员-用户 | GET | `/api/admin/user/list` | 用户分页列表，支持 `role`、`username` 模糊筛选 | ADMIN |
 | 管理员-用户 | PUT | `/api/admin/user/{id}/status` | 启用/禁用用户，body 传 `status`（1/0） | ADMIN |
 | 管理员-用户 | PUT | `/api/admin/user/{id}/role` | 调整用户角色，同步 `cert_status` | ADMIN |
@@ -891,7 +895,7 @@ OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页�
 
 > **图 6　发布方评价跑腿员弹窗**（建议文件：`docs/screenshots/06-review-dialog.png`）
 >
-> 说明：展示发布方在订单到达 `DONE` 后对跑腿员的 `el-rate` 星级评分、文字评价输入框和提交按钮；提交后页面刷新，订单进入 `REVIEWED` 并显示该条评价；跑腿员端不显示评价入口。
+> 说明：展示发布方在订单到达 `DONE` 后对跑腿员的 `el-rate` 星级评分、文字评价输入框、“匿名发布评价”勾选框和提交按钮；提交后页面刷新，订单进入 `REVIEWED` 并显示该条评价（匿名时显示“匿名用户”和“匿名评价”标签）；跑腿员端不显示评价入口。
 >
 > 截图占位：待补充实际截图。
 
@@ -965,7 +969,7 @@ http://localhost:8080
 
 - 默认只暴露 Nginx 的 `${WEB_PORT:-8080}` 到宿主机；MySQL 和后端仅在 Compose 内部网络可达；
 - Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads`、`/doc.html`、`/webjars/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs/**` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，31 个接口及统一 `Result{code,message,data}` 响应保持不变；
-- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 63 个测试全部通过）；
+- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 64 个测试全部通过）；
 - MySQL 数据持久化在 `mysql_data` 卷，上传图片持久化在 `backend_uploads` 卷；`sql/init.sql` 只在首次创建空数据卷时执行；
 - 需要重置演示数据时执行 `docker compose down -v`，然后重新执行 `docker compose up -d --build`（会删除数据库和上传文件）；
 - 默认演示账号仍为 `admin/admin123`、`student/student123`、`runner01/runner123`。

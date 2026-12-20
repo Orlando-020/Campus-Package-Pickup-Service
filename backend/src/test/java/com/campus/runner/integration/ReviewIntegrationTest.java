@@ -30,6 +30,7 @@ class ReviewIntegrationTest extends BaseIntegrationTest {
         assertThat(review.path("revieweeId").asLong()).isEqualTo(runner.userId());
         assertThat(review.path("score").asInt()).isEqualTo(5);
         assertThat(review.path("content").asText()).isEqualTo("服务很好");
+        assertThat(review.path("anonymous").asBoolean()).isFalse();
 
         // 仅发布方评价一次订单即到达 REVIEWED；5 星 +2 不会突破 100 分上限
         assertThat(orderStatus(orderId)).isEqualTo("REVIEWED");
@@ -75,6 +76,49 @@ class ReviewIntegrationTest extends BaseIntegrationTest {
         assertThat(creditScore("runner01")).isEqualTo(100);
         assertThat(creditScore("student")).isEqualTo(100);
         assertThat(expectOk(getJson("/api/review/order/" + orderId, publisher.token())).size()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("发布方可选择匿名评价，返回列表隐藏评价人 ID 与昵称，评价后订单仍退出大厅")
+    void publisherCanChooseAnonymousReview() throws Exception {
+        Session publisher = login("student", "student123");
+        Session runner = login("runner01", "runner123");
+        long orderId = createDeliveringOrder(publisher.token(), runner.token());
+        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
+        expectOk(putJson("/api/order/" + orderId + "/confirm", runner.token(), null));
+        assertThat(orderStatus(orderId)).isEqualTo("DONE");
+
+        JsonNode created = expectOk(postJson("/api/review", publisher.token(),
+                Map.of("order_id", orderId, "score", 4, "content", "匿名好评", "anonymous", true)));
+        assertThat(created.path("anonymous").asBoolean()).isTrue();
+        assertThat(created.hasNonNull("reviewerId")).isFalse();
+        assertThat(created.path("reviewerNickname").asText()).isEqualTo("匿名用户");
+        assertThat(created.path("revieweeId").asLong()).isEqualTo(runner.userId());
+        assertThat(created.path("revieweeNickname").asText()).isEqualTo("测试-runner01");
+        assertThat(created.path("roleType").asText()).isEqualTo("USER_TO_RUNNER");
+        assertThat(created.path("content").asText()).isEqualTo("匿名好评");
+        assertThat(orderStatus(orderId)).isEqualTo("REVIEWED");
+        assertThat(creditScore("runner01")).isEqualTo(100);
+
+        // 数据库仍保留真实 reviewer_id 以保证唯一约束与审计，但匿名标记必须落库
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT anonymous FROM review WHERE order_id = ?", Integer.class, orderId)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT reviewer_id FROM review WHERE order_id = ?", Long.class, orderId)).isEqualTo(publisher.userId());
+
+        for (var viewer : new Session[]{publisher, runner}) {
+            JsonNode reviews = expectOk(getJson("/api/review/order/" + orderId, viewer.token()));
+            assertThat(reviews.size()).isEqualTo(1);
+            JsonNode item = reviews.get(0);
+            assertThat(item.path("anonymous").asBoolean()).isTrue();
+            assertThat(item.hasNonNull("reviewerId")).isFalse();
+            assertThat(item.path("reviewerNickname").asText()).isEqualTo("匿名用户");
+            assertThat(item.path("score").asInt()).isEqualTo(4);
+        }
+
+        JsonNode hall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", runner.token()));
+        assertThat(hall.path("total").asLong()).isZero();
+        assertThat(hall.path("list").size()).isZero();
     }
 
     private long createDeliveringOrder(String publisherToken, String runnerToken) throws Exception {

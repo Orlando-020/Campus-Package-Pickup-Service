@@ -58,8 +58,8 @@ class OrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("接单后任务信息仍保留在任务大厅；接单后状态不可再次抢单，取消后不再展示")
-    void acceptedOrderShouldRemainInHallWithTaskInfo() throws Exception {
+    @DisplayName("接单后任务信息仍保留在任务大厅；双方确认完成后退出大厅；取消后不展示")
+    void acceptedOrderShouldRemainInHallUntilBothPartiesConfirmDone() throws Exception {
         Session publisher = login("student", "student123");
         Session runner = login("runner01", "runner123");
         Session otherRunner = login("runner02", "runner123");
@@ -92,15 +92,30 @@ class OrderIntegrationTest extends BaseIntegrationTest {
         assertThat(deliveringHall.path("list").get(0).path("status").asText()).isEqualTo("DELIVERING");
 
         expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
+        JsonNode afterPublisherConfirm = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
+        assertThat(afterPublisherConfirm.path("total").asLong()).isEqualTo(1);
+        assertThat(afterPublisherConfirm.path("list").get(0).path("status").asText()).isEqualTo("DELIVERING");
+
         expectOk(putJson("/api/order/" + orderId + "/confirm", runner.token(), null));
-        JsonNode doneHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
-        assertThat(doneHall.path("list").get(0).path("status").asText()).isEqualTo("DONE");
+        JsonNode completedHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
+        assertThat(completedHall.path("total").asLong()).isZero();
+        assertThat(completedHall.path("list").size()).isZero();
+
+        // 完成后退出大厅，但仍保留在双方的“我的订单”中，供查看历史与发布方评价
+        JsonNode myPublished = expectOk(getJson("/api/order/my-published?pageNum=1&pageSize=10", publisher.token()));
+        assertThat(myPublished.path("total").asLong()).isEqualTo(1);
+        assertThat(myPublished.path("list").get(0).path("id").asLong()).isEqualTo(orderId);
+        assertThat(myPublished.path("list").get(0).path("status").asText()).isEqualTo("DONE");
+        JsonNode myTaken = expectOk(getJson("/api/order/my-taken?pageNum=1&pageSize=10", runner.token()));
+        assertThat(myTaken.path("total").asLong()).isEqualTo(1);
+        assertThat(myTaken.path("list").get(0).path("id").asLong()).isEqualTo(orderId);
+        assertThat(myTaken.path("list").get(0).path("status").asText()).isEqualTo("DONE");
 
         long cancelledId = publishDefaultOrder(publisher.token()).path("id").asLong();
         expectOk(putJson("/api/order/" + cancelledId + "/cancel", publisher.token(), null));
         JsonNode afterCancelHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
-        assertThat(afterCancelHall.path("total").asLong()).isEqualTo(1);
-        assertThat(afterCancelHall.path("list").get(0).path("id").asLong()).isEqualTo(orderId);
+        assertThat(afterCancelHall.path("total").asLong()).isZero();
+        assertThat(afterCancelHall.path("list").size()).isZero();
     }
 
     @Test

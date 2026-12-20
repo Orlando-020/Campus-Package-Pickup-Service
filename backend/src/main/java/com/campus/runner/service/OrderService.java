@@ -31,7 +31,7 @@ public interface OrderService {
     OrderDetailVO confirm(Long userId, Long orderId);
 
     /**
-     * 接单大厅：未取消订单（含接单后的 ACCEPTED/DELIVERING/DONE/REVIEWED，保留任务信息），
+     * 接单大厅：仅进行中订单（PENDING/ACCEPTED/DELIVERING；接单后保留任务信息，双方确认完成后退出），
      * 排除自己发布的订单，支持任务类型筛选与 reward/time 排序；仅 PENDING 订单可抢单。
      */
     PageResult<OrderListVO> hall(Long userId, Long taskTypeId, String sortBy, String sortOrder,

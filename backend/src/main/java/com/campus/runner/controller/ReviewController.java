@@ -38,6 +38,7 @@ public class ReviewController {
     @Operation(operationId = "createReview", summary = "发布方评价跑腿员",
             description = "仅订单发布方可在订单为 DONE 时提交 1～5 星评价，每单一次；"
                     + "评分 5 星 +2、4 星 +1、3 星 0、2 星 -1、1 星 -2（信誉分 0～100 封顶保底）；"
+                    + "请求体可选 anonymous=true 匿名评价；匿名评价在返回和列表中隐藏评价人 ID 与昵称、显示为“匿名用户”。"
                     + "提交后订单进入 REVIEWED。跑腿员不能给发布方打分，发布方信誉分不因评价变化。")
     @PostMapping({"", "/"})
     public Result<ReviewVO> create(@Parameter(hidden = true) @RequestAttribute(JwtInterceptor.ATTR_USER_ID) Long userId,

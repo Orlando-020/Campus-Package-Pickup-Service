@@ -2,7 +2,7 @@ import request from '@/utils/request'
 
 /**
  * 发布方提交对跑腿员的评价；评价后订单进入 REVIEWED。
- * @param {{ order_id: number, score: number, content?: string }} data
+ * @param {{ order_id: number, score: number, content?: string, anonymous?: boolean }} data
  */
 export function submitReview(data) {
   return request.post('/api/review', data)

@@ -194,7 +194,7 @@ onMounted(async () => {
     <div class="page-heading">
       <div>
         <h1>任务大厅</h1>
-        <p>浏览校园跑腿任务及其最新状态；待接单任务可抢单，接单后任务信息仍会保留展示。</p>
+        <p>浏览进行中的校园跑腿任务；待接单可抢单，接单后信息仍保留，双方确认完成后自动退出大厅。</p>
       </div>
       <div class="sort-control">
         <span class="sort-label">排序</span>

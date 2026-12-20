@@ -113,12 +113,13 @@ public class OrderController {
     }
 
     /**
-     * 接单大厅：所有登录用户可浏览未取消订单（含接单后的各状态，保留任务信息），
-     * 排除自己发布的订单，支持 task_type_id 筛选与 reward/time 排序；仅 PENDING 可抢单。
+     * 接单大厅：所有登录用户可浏览进行中订单（PENDING/ACCEPTED/DELIVERING，接单后保留任务信息），
+     * 排除自己发布的订单，双方确认完成后订单退出大厅；支持 task_type_id 筛选与 reward/time 排序；仅 PENDING 可抢单。
      */
     @Operation(operationId = "listHallOrders", summary = "浏览任务大厅",
-            description = "返回所有未取消且非当前用户发布的订单（PENDING、ACCEPTED、DELIVERING、DONE、REVIEWED），"
-                    + "接单后任务信息仍保留展示；支持任务类型筛选、排序与分页，每条订单包含 publisherCreditScore。"
+            description = "返回所有进行中且非当前用户发布的订单（PENDING、ACCEPTED、DELIVERING）；"
+                    + "接单后任务信息仍保留展示，双方确认完成变为 DONE（或评价后 REVIEWED）后订单不再占用大厅、"
+                    + "自动退出列表。支持任务类型筛选、排序与分页，每条订单包含 publisherCreditScore；"
                     + "只有 PENDING 状态可抢单，且仍要求已认证跑腿员。")
     @GetMapping("/hall")
     public Result<PageResult<OrderListVO>> hall(

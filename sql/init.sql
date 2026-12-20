@@ -153,6 +153,7 @@ CREATE TABLE `review` (
     `score` TINYINT NOT NULL COMMENT '评分：1至5星，数值越高评价越好',
     `content` VARCHAR(500) DEFAULT NULL COMMENT '评价内容，可为空',
     `role_type` VARCHAR(20) NOT NULL COMMENT '评价方向：USER_TO_RUNNER-发布者评跑腿员',
+    `anonymous` TINYINT NOT NULL DEFAULT 0 COMMENT '是否匿名评价：0-展示发布方昵称，1-匿名展示（隐藏评价人身份）',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '评价时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_review_order_reviewer` (`order_id`, `reviewer_id`),
@@ -163,6 +164,7 @@ CREATE TABLE `review` (
     CONSTRAINT `fk_review_reviewee` FOREIGN KEY (`reviewee_id`) REFERENCES `sys_user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT `chk_review_score` CHECK (`score` BETWEEN 1 AND 5),
     CONSTRAINT `chk_review_role_type` CHECK (`role_type` = 'USER_TO_RUNNER'),
+    CONSTRAINT `chk_review_anonymous` CHECK (`anonymous` IN (0, 1)),
     CONSTRAINT `chk_review_not_self` CHECK (`reviewer_id` <> `reviewee_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='评价表：记录订单完成后发布者对跑腿员的单向评价';
 

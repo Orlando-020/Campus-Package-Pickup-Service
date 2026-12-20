@@ -425,8 +425,9 @@ watch(
           <div v-for="review in reviews" :key="review.id" class="review-item">
             <div class="review-head">
               <div class="review-user">
-                <strong>{{ review.reviewerNickname || '匿名用户' }}</strong>
-                <el-tag size="small" type="info" effect="plain">
+                <strong>{{ review.anonymous ? '匿名用户' : review.reviewerNickname || '匿名用户' }}</strong>
+                <el-tag v-if="review.anonymous" size="small" type="info" effect="plain">匿名评价</el-tag>
+                <el-tag v-else size="small" type="info" effect="plain">
                   {{ REVIEW_ROLE_TYPE_LABELS[review.roleType] || review.roleType }}
                 </el-tag>
               </div>

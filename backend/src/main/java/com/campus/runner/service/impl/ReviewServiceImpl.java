@@ -96,6 +96,7 @@ public class ReviewServiceImpl implements ReviewService {
         review.setScore(request.getScore());
         review.setContent(content);
         review.setRoleType(ROLE_TYPE_USER_TO_RUNNER);
+        review.setAnonymous(Boolean.TRUE.equals(request.getAnonymous()));
         try {
             reviewMapper.insert(review);
         } catch (DuplicateKeyException exception) {

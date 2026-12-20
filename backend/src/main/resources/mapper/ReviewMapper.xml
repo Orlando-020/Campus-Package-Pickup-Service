@@ -6,7 +6,7 @@
 
     <!-- review 基础 CRUD；create_time 由数据库默认值维护 -->
     <sql id="BaseColumnList">
-        id, order_id, reviewer_id, reviewee_id, score, content, role_type, create_time
+        id, order_id, reviewer_id, reviewee_id, score, content, role_type, anonymous, create_time
     </sql>
 
     <insert id="insert" parameterType="Review" useGeneratedKeys="true" keyProperty="id">
@@ -18,6 +18,7 @@
             <if test="score != null">score,</if>
             <if test="content != null">content,</if>
             <if test="roleType != null">role_type,</if>
+            <if test="anonymous != null">anonymous,</if>
         </trim>
         <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
             <if test="orderId != null">#{orderId},</if>
@@ -26,6 +27,7 @@
             <if test="score != null">#{score},</if>
             <if test="content != null">#{content},</if>
             <if test="roleType != null">#{roleType},</if>
+            <if test="anonymous != null">#{anonymous},</if>
         </trim>
     </insert>
 
@@ -45,6 +47,7 @@
             <if test="score != null">score = #{score},</if>
             <if test="content != null">content = #{content},</if>
             <if test="roleType != null">role_type = #{roleType},</if>
+            <if test="anonymous != null">anonymous = #{anonymous},</if>
         </set>
         WHERE id = #{id}
     </update>

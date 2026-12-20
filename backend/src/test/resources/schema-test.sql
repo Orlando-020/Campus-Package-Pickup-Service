@@ -88,6 +88,7 @@ CREATE TABLE review (
     score INT NOT NULL,
     content VARCHAR(500),
     role_type VARCHAR(20) NOT NULL,
+    anonymous INT NOT NULL DEFAULT 0,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_review_order_reviewer UNIQUE (order_id, reviewer_id),
     CONSTRAINT fk_review_order FOREIGN KEY (order_id) REFERENCES order_task (id) ON DELETE CASCADE,
@@ -95,5 +96,6 @@ CREATE TABLE review (
     CONSTRAINT fk_review_reviewee FOREIGN KEY (reviewee_id) REFERENCES sys_user (id),
     CONSTRAINT chk_review_score CHECK (score BETWEEN 1 AND 5),
     CONSTRAINT chk_review_role_type CHECK (role_type = 'USER_TO_RUNNER'),
+    CONSTRAINT chk_review_anonymous CHECK (anonymous IN (0, 1)),
     CONSTRAINT chk_review_not_self CHECK (reviewer_id <> reviewee_id)
 );

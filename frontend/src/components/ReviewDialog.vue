@@ -27,6 +27,7 @@ const loading = ref(false)
 const form = reactive({
   score: 0,
   content: '',
+  anonymous: false,
 })
 
 function validateScore(rule, value, callback) {
@@ -48,6 +49,7 @@ watch(
     if (opened) {
       form.score = 0
       form.content = ''
+      form.anonymous = false
       nextTick(() => formRef.value?.clearValidate())
     }
   },
@@ -67,6 +69,7 @@ async function handleSubmit() {
       order_id: props.orderId,
       score: form.score,
       content: form.content.trim() || undefined,
+      anonymous: form.anonymous,
     })
     ElMessage.success('评价提交成功')
     emit('submitted', res.data)
@@ -106,6 +109,10 @@ async function handleSubmit() {
           placeholder="说说这次配送服务的体验吧"
         />
       </el-form-item>
+      <el-form-item label="匿名评价">
+        <el-checkbox v-model="form.anonymous">匿名发布评价</el-checkbox>
+        <div class="anonymous-tip">勾选后评价人显示为“匿名用户”，不展示你的昵称与用户 ID。</div>
+      </el-form-item>
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
@@ -115,3 +122,13 @@ async function handleSubmit() {
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+.anonymous-tip {
+  width: 100%;
+  margin-top: 4px;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.6;
+}
+</style>

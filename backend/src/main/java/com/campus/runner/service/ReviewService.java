@@ -11,7 +11,7 @@ import java.util.List;
 public interface ReviewService {
 
     /**
-     * 提交评价：仅订单发布方可在 DONE 状态下评价接单跑腿员；
+     * 提交评价：仅订单发布方可在 DONE 状态下评价接单跑腿员，可选匿名展示；
      * 提交后订单变为 REVIEWED，并按 (score - 3) 调整被评跑腿员的信誉分。
      */
     ReviewVO createReview(Long userId, ReviewCreateRequest request);

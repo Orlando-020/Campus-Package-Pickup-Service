@@ -137,7 +137,7 @@ OpenAPI JSON：http://localhost:8080/v3/api-docs
 
 这些演示账号仅用于课程展示，生产环境请通过管理员后台维护账号并修改默认密码。
 
-> 后端 Docker 镜像为了提高部署构建速度使用 `mvn -DskipTests` 打包；发布前请在本地或 CI 中执行 `mvn test`（当前 63 个测试全部通过）。
+> 后端 Docker 镜像为了提高部署构建速度使用 `mvn -DskipTests` 打包；发布前请在本地或 CI 中执行 `mvn test`（当前 64 个测试全部通过）。
 
 ## 6. 启动验证
 
@@ -215,6 +215,18 @@ docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" campus
 
 ```powershell
 Get-Content -Raw -Encoding UTF8 .\sql\migration_20261220_account_security.sql |
+  docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+```
+
+新增匿名评价标记字段的迁移脚本执行方式相同（仅对尚未执行过的旧数据库执行一次）：
+
+```bash
+docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" campus_runner' \
+  < sql/migration_20261220_anonymous_review.sql
+```
+
+```powershell
+Get-Content -Raw -Encoding UTF8 .\sql\migration_20261220_anonymous_review.sql |
   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
 ```
 
