@@ -15,13 +15,16 @@ CREATE TABLE sys_user (
     cert_status INT NOT NULL DEFAULT 0,
     credit_score INT NOT NULL DEFAULT 100,
     status INT NOT NULL DEFAULT 1,
+    deleted INT NOT NULL DEFAULT 0,
+    deleted_at DATETIME,
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_sys_user_username UNIQUE (username),
     CONSTRAINT chk_sys_user_role CHECK (role IN ('USER', 'RUNNER', 'ADMIN')),
     CONSTRAINT chk_sys_user_cert_status CHECK (cert_status IN (0, 1, 2, 3)),
     CONSTRAINT chk_sys_user_credit_score CHECK (credit_score BETWEEN 0 AND 100),
-    CONSTRAINT chk_sys_user_status CHECK (status IN (0, 1))
+    CONSTRAINT chk_sys_user_status CHECK (status IN (0, 1)),
+    CONSTRAINT chk_sys_user_deleted CHECK (deleted IN (0, 1))
 );
 
 CREATE TABLE task_type (

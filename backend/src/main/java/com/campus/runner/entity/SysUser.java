@@ -30,6 +30,16 @@ public class SysUser {
 
     private Integer status;
 
+    /**
+     * 是否已注销：0-正常，1-已注销（账号已完成匿名化处理）。
+     */
+    private Integer deleted;
+
+    /**
+     * 账号注销时间；未注销时为 null。
+     */
+    private LocalDateTime deletedAt;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;

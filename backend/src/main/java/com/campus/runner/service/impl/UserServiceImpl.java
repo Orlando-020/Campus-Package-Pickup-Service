@@ -5,11 +5,17 @@ import com.campus.runner.common.ResultCode;
 import com.campus.runner.dto.LoginRequest;
 import com.campus.runner.dto.ProfileUpdateRequest;
 import com.campus.runner.dto.RegisterRequest;
+import com.campus.runner.dto.AccountDeleteRequest;
+import com.campus.runner.dto.ChangePasswordRequest;
 import com.campus.runner.entity.SysUser;
+import com.campus.runner.mapper.OrderTaskMapper;
 import com.campus.runner.mapper.SysUserMapper;
+import com.campus.runner.service.SliderCaptchaService;
 import com.campus.runner.service.UserService;
 import com.campus.runner.util.JwtUtil;
 import com.campus.runner.vo.LoginVO;
+import com.campus.runner.vo.PasswordSecurityVO;
+import com.campus.runner.vo.RegisterVO;
 import com.campus.runner.vo.UserVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -20,6 +26,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 用户认证与资料管理业务实现。
@@ -30,6 +37,7 @@ public class UserServiceImpl implements UserService {
 
     private static final String ROLE_USER = "USER";
     private static final String ROLE_RUNNER = "RUNNER";
+    private static final String ROLE_ADMIN = "ADMIN";
     private static final Set<String> REGISTERABLE_ROLES = Set.of(ROLE_USER, ROLE_RUNNER);
 
     private static final int CERT_STATUS_NONE = 0;
@@ -46,12 +54,14 @@ public class UserServiceImpl implements UserService {
     private static final String TOKEN_TYPE = "Bearer";
 
     private final SysUserMapper sysUserMapper;
+    private final OrderTaskMapper orderTaskMapper;
+    private final SliderCaptchaService sliderCaptchaService;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
 
     @Override
     @Transactional
-    public UserVO register(RegisterRequest request) {
+    public RegisterVO register(RegisterRequest request) {
         if (request == null) {
             throw new BizException(ResultCode.BAD_REQUEST, "请求参数不能为空");
         }
@@ -65,6 +75,9 @@ public class UserServiceImpl implements UserService {
         validateLength(nickname, NICKNAME_MAX_LENGTH, "昵称");
         String phone = trimToNull(request.getPhone());
         validateLength(phone, PHONE_MAX_LENGTH, "手机号");
+
+        // 先校验滑动验证码：失败时验证码已消费；用户名唯一性检查放在验证码之后，避免绕过验证枚举账号。
+        sliderCaptchaService.verifyAndConsume(request.getCaptchaId(), request.getCaptchaX());
 
         if (sysUserMapper.selectByUsername(username) != null) {
             throw new BizException(ResultCode.CONFLICT, "用户名已存在");
@@ -87,7 +100,7 @@ public class UserServiceImpl implements UserService {
             // 数据库唯一索引兜底，处理并发注册同一用户名的场景
             throw new BizException(ResultCode.CONFLICT, "用户名已存在");
         }
-        return UserVO.from(getRequiredUser(user.getId()));
+        return RegisterVO.from(getRequiredUser(user.getId()), PasswordSecurityVO.evaluate(request.getPassword()));
     }
 
     @Override
@@ -174,6 +187,61 @@ public class UserServiceImpl implements UserService {
         return UserVO.from(getRequiredUser(userId));
     }
 
+    @Override
+    @Transactional
+    public PasswordSecurityVO changePassword(Long userId, ChangePasswordRequest request) {
+        SysUser user = getActiveUser(userId);
+        if (request == null) {
+            throw new BizException(ResultCode.BAD_REQUEST, "请求参数不能为空");
+        }
+        if (!StringUtils.hasText(request.getOldPassword()) || !StringUtils.hasText(request.getNewPassword())) {
+            throw new BizException(ResultCode.BAD_REQUEST, "原密码和新密码不能为空");
+        }
+        if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
+            throw new BizException(ResultCode.BAD_REQUEST, "原密码不正确");
+        }
+        PasswordSecurityVO security = PasswordSecurityVO.evaluate(request.getNewPassword());
+        SysUser patch = new SysUser();
+        patch.setId(userId);
+        patch.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        sysUserMapper.updateById(patch);
+        return security;
+    }
+
+    @Override
+    @Transactional
+    public void deleteAccount(Long userId, AccountDeleteRequest request) {
+        if (request == null) {
+            throw new BizException(ResultCode.BAD_REQUEST, "请求参数不能为空");
+        }
+        // 先消费验证码；验证码校验先于密码校验，避免同一验证码可被用来反复尝试密码。
+        sliderCaptchaService.verifyAndConsume(request.getCaptchaId(), request.getCaptchaX());
+        SysUser user = sysUserMapper.selectByIdForUpdate(userId);
+        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+            throw new BizException(ResultCode.UNAUTHORIZED, "账号已注销，请重新登录");
+        }
+        if (!Integer.valueOf(STATUS_NORMAL).equals(user.getStatus())) {
+            throw new BizException(ResultCode.FORBIDDEN, "账号已被禁用");
+        }
+        if (ROLE_ADMIN.equals(user.getRole())) {
+            throw new BizException(ResultCode.FORBIDDEN, "管理员账号不支持自助注销");
+        }
+        if (!StringUtils.hasText(request.getPassword())
+                || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new BizException(ResultCode.BAD_REQUEST, "密码错误，无法注销账户");
+        }
+        if (orderTaskMapper.countActiveOrdersByUser(userId) > 0) {
+            throw new BizException(ResultCode.CONFLICT, "存在进行中的订单，请先处理完毕后再注销账户");
+        }
+
+        String anonymousUsername = "deleted_" + userId + "_"
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String randomPassword = passwordEncoder.encode(UUID.randomUUID().toString());
+        if (sysUserMapper.softDeleteAccount(userId, anonymousUsername, randomPassword) == 0) {
+            throw new BizException(ResultCode.CONFLICT, "账号已注销，请勿重复操作");
+        }
+    }
+
     /**
      * 规范化注册角色：缺省为 USER；仅允许 USER / RUNNER；ADMIN 或其他值一律拒绝。
      */
@@ -201,6 +269,9 @@ public class UserServiceImpl implements UserService {
      */
     private SysUser getActiveUser(Long userId) {
         SysUser user = getRequiredUser(userId);
+        if (Integer.valueOf(1).equals(user.getDeleted())) {
+            throw new BizException(ResultCode.UNAUTHORIZED, "账号已注销，请重新登录");
+        }
         if (!Integer.valueOf(STATUS_NORMAL).equals(user.getStatus())) {
             throw new BizException(ResultCode.FORBIDDEN, "账号已被禁用");
         }

@@ -1,14 +1,18 @@
 <script setup>
-import { reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 
 import { register } from '@/api/user'
+import SliderCaptcha from '@/components/SliderCaptcha.vue'
+import { evaluatePasswordSecurity } from '@/utils/password'
 
 const router = useRouter()
 
 const formRef = ref()
+const captchaRef = ref(null)
 const loading = ref(false)
+const captchaAnswer = ref({ captchaId: '', captchaX: 0 })
 const form = reactive({
   username: '',
   nickname: '',
@@ -51,23 +55,44 @@ function handlePasswordInput() {
   }
 }
 
+const passwordSecurity = computed(() => evaluatePasswordSecurity(form.password))
+
 async function handleRegister() {
   if (loading.value) {
     return
   }
+  if (!captchaAnswer.value.captchaId) {
+    ElMessage.warning('验证码正在加载，请稍后重试')
+    return
+  }
+  if (!captchaAnswer.value.captchaX) {
+    ElMessage.warning('请先拖动滑块完成图像验证')
+    return
+  }
 
   loading.value = true
+  let submitted = false
   try {
     const valid = await formRef.value.validate().catch(() => false)
     if (!valid) {
       return
     }
-    await register({
+    submitted = true
+    const res = await register({
       username: form.username.trim(),
       password: form.password,
       nickname: form.nickname.trim() || undefined,
       phone: form.phone.trim() || undefined,
+      captchaId: captchaAnswer.value.captchaId,
+      captchaX: captchaAnswer.value.captchaX,
     })
+    const security = res.data?.passwordSecurity
+    if (security?.weak) {
+      await ElMessageBox.alert(`${security.message} 登录后可在“我的”中修改密码。`, '密码安全性提醒', {
+        confirmButtonText: '去登录',
+        type: 'warning',
+      }).catch(() => {})
+    }
     ElMessage.success('注册成功，请登录')
     await router.push({
       path: '/login',
@@ -75,6 +100,10 @@ async function handleRegister() {
     })
   } catch {
     // request.js 已统一展示错误提示
+    if (submitted) {
+      // 验证码在服务端已被消费（无论成功或失败），失败后必须换一张
+      captchaRef.value?.refresh()
+    }
   } finally {
     loading.value = false
   }
@@ -146,6 +175,12 @@ async function handleRegister() {
               <el-icon><Lock /></el-icon>
             </template>
           </el-input>
+          <div v-if="form.password" class="password-hint" :class="{ 'is-weak': passwordSecurity.weak }">
+            <template v-if="passwordSecurity.weak">
+              密码安全性较低，建议修改为包含大小写字母、数字和特殊字符，且长度至少 8 位。
+            </template>
+            <template v-else>密码强度较高，符合安全建议。</template>
+          </div>
         </el-form-item>
 
         <el-form-item label="确认密码" prop="confirmPassword">
@@ -161,6 +196,10 @@ async function handleRegister() {
               <el-icon><Lock /></el-icon>
             </template>
           </el-input>
+        </el-form-item>
+
+        <el-form-item label="图像滑动验证">
+          <SliderCaptcha ref="captchaRef" v-model="captchaAnswer" :disabled="loading" />
         </el-form-item>
 
         <el-button
@@ -181,3 +220,17 @@ async function handleRegister() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.password-hint {
+  width: 100%;
+  margin-top: 6px;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.password-hint.is-weak {
+  color: #b45309;
+}
+</style>

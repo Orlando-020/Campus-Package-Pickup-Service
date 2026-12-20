@@ -69,6 +69,8 @@ async function handleApplyRunner() {
 function handleCommand(command) {
   if (command === 'profile') {
     profileVisible.value = true
+  } else if (command === 'me') {
+    router.push('/me')
   } else if (command === 'applyRunner') {
     handleApplyRunner()
   } else if (command === 'logout') {
@@ -107,6 +109,10 @@ function handleCommand(command) {
             <el-icon><List /></el-icon>
             <span>我的订单</span>
           </el-menu-item>
+          <el-menu-item index="/me">
+            <el-icon><User /></el-icon>
+            <span>我的</span>
+          </el-menu-item>
           <el-menu-item v-if="userStore.isAdmin" index="/admin/dashboard">
             <el-icon><DataAnalysis /></el-icon>
             <span>管理后台</span>
@@ -138,6 +144,10 @@ function handleCommand(command) {
                 >
                   <el-icon><Promotion /></el-icon>
                   申请跑腿员
+                </el-dropdown-item>
+                <el-dropdown-item command="me">
+                  <el-icon><User /></el-icon>
+                  我的
                 </el-dropdown-item>
                 <el-dropdown-item command="logout" divided>
                   <el-icon><SwitchButton /></el-icon>

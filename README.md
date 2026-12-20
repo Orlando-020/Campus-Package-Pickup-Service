@@ -12,17 +12,18 @@
 - **完成**：配送完成后需要接单跑腿员确认送达、发布方确认收货，双方都确认后订单才进入 `DONE`（已完成待评价）；
 - **评价**：仅发布方对跑腿员评价，跑腿员不能给发布方打分；评价提交后订单进入 `REVIEWED` 终态；
 - **信誉分**：默认 100 分、最高 100 分、最低 0 分；好评加分、差评扣分，用户取消和超时自动取消按规则扣分；跑腿员信誉分低于 60 分暂停接单，任务大厅展示发布者当前信誉分。
+- **账号安全**：注册时用户名全局唯一，密码允许重复但会进行强度评估；安全性过低时提示尽快修改，建议使用大小写字母、数字和特殊字符组合（长度至少 8 位）。注册与注销账户均需通过图像滑动验证码；“我的”页面提供修改密码和注销账户入口。
 - **超时自动取消**：Spring `@Scheduled` 定时任务扫描超过期望完成时间 + X 仍停留在 `PENDING`/`ACCEPTED` 的订单，自动置为 `CANCELLED` 并追加系统轨迹。
 
 平台采用**三角色 RBAC**：
 
 | 角色 | 定位 | 核心能力 |
 | --- | --- | --- |
-| `USER` 普通用户 | 发单方 | 发布订单、取消自己的待接单订单、确认收货、评价接单跑腿员、申请成为跑腿员 |
-| `RUNNER` 跑腿员 | 接单方 | 已认证且信誉分不低于 60 时浏览大厅、抢单、开始配送、确认送达、查看我接的单；不能评价发布方 |
-| `ADMIN` 管理员 | 平台运营方 | 用户管理、跑腿员认证审核、全平台订单总览、数据统计看板 |
+| `USER` 普通用户 | 发单方 | 发布订单、取消自己的待接单订单、确认收货、评价接单跑腿员、申请成为跑腿员、修改密码与注销账户 |
+| `RUNNER` 跑腿员 | 接单方 | 已认证且信誉分不低于 60 时浏览大厅、抢单、开始配送、确认送达、查看我接的单、修改密码与注销账户；不能评价发布方 |
+| `ADMIN` 管理员 | 平台运营方 | 用户管理、跑腿员认证审核、全平台订单总览、数据统计看板；可修改密码，不支持自助注销 |
 
-项目还提供 JWT 无状态认证、BCrypt 密码加密、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、Knife4j + springdoc OpenAPI 交互式接口文档、ECharts 管理端看板、基于 H2 的 MockMvc 自动化测试，以及 Docker Compose 一键部署方案。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
+项目还提供 JWT 无状态认证、BCrypt 密码加密、密码强度评估、图像滑动验证码、账户注销、图片上传与预览、订单轨迹时间线、统一响应格式 `Result{code,message,data}`、全局异常处理、Knife4j + springdoc OpenAPI 交互式接口文档、ECharts 管理端看板、基于 H2 的 MockMvc 自动化测试，以及 Docker Compose 一键部署方案。测试说明与验收记录见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 二、技术栈
 
@@ -34,6 +35,7 @@
 | 数据库 | MySQL | 8（建议 8.0.16+，项目使用 CHECK 约束） |
 | JWT | JJWT（api / impl / jackson） | 0.12.7 |
 | 密码加密 | spring-security-crypto（BCrypt） | 由 Spring Boot BOM 管理；不引入完整 Spring Security |
+| 图像滑动验证码 | JDK 21 内置 AWT / ImageIO | 服务端生成 PNG 背景图与拼图块，不依赖外部验证码服务 |
 | 辅助库 | Lombok、commons-lang3 | 由 Spring Boot BOM 管理 |
 | 后端测试 | JUnit 5、Spring Boot Test、MockMvc、H2 | H2 为 test 作用域，使用 MySQL 兼容模式 |
 | 前端框架 | Vue | 3.5.47 |
@@ -210,9 +212,10 @@ orderTrackService.recordTrack(orderId, OrderStatus.PENDING, OrderStatus.ACCEPTED
 
 系统使用 `USER`、`RUNNER`、`ADMIN` 三种角色，权限控制分为三层：
 
-1. **认证**：除注册、登录外的 `/api/**` 接口都必须携带有效 JWT；
+1. **认证**：除公开的注册、登录和 `GET /api/captcha/slider` 外，`/api/**` 接口都必须携带有效 JWT；
 2. **角色校验**：Controller 方法或类上的 `@RequireRole` 由 `JwtInterceptor` 统一校验；
 3. **业务校验**：Service 层继续检查账号状态、跑腿员认证状态、订单归属、订单参与方等更细粒度的条件。
+4. **账号实时状态**：`AccountStatusInterceptor` 每次请求读取数据库，已注销账号的旧 JWT 返回 401，被禁用账号返回 403，响应仍为统一 `Result`。
 
 权限矩阵（不含“公开接口”）：
 
@@ -225,6 +228,8 @@ orderTrackService.recordTrack(orderId, OrderStatus.PENDING, OrderStatus.ACCEPTED
 | 抢单、开始配送、查看我接的单 | — | ✓（需 `cert_status=2`、账号启用，抢单还要求信誉分 ≥ 60） | — |
 | 查看订单详情与轨迹 | 仅订单参与方 | 仅订单参与方 | ✓ |
 | 评价接单跑腿员（仅发布方，跑腿员不能评价发布方） | ✓（仅订单发布方） | ✓（仅订单发布方） | — |
+| 修改自己的登录密码 | ✓ | ✓ | ✓ |
+| 注销自己的账户（管理员不支持自助注销） | ✓ | ✓ | — |
 | 申请成为跑腿员 | ✓ | — | — |
 | 用户管理、角色调整、启禁用 | — | — | ✓ |
 | 跑腿员认证审核 | — | — | ✓ |
@@ -267,7 +272,7 @@ public Result<OrderDetailVO> grab(@PathVariable("id") Long id,
 - **管理员接口**：`AdminUserController`、`RunnerAuditController`、`AdminOrderController`、`StatsController` 均在类级别标注 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能将自己的角色降级为非 ADMIN；
 - **前端守卫**：Vue Router 根据 Pinia 中的 token 与 role 做页面级跳转控制，`/admin/**` 页面使用独立侧边栏 `AdminLayout`；但后端才是权限的最终判断方，前端守卫不替代后端校验；
 - **认证流程**：公开注册接口拒绝 `ADMIN`，支持 `USER` / `RUNNER`（缺省 `USER`）。当前实现中直接以 `RUNNER` 注册会自动视为已认证（`cert_status=2`），`USER` 也可以通过“申请跑腿员 → 管理员审核”的流程获得资格；若实际业务要求所有跑腿员都必须经过审核，可在注册接口只开放 `USER`，把 `RUNNER` 完整收口到申请审核流程；
-- **JWT 角色刷新**：当前 JWT 是无状态令牌，角色或账号状态发生变更后需要重新登录才能获得新的角色声明；如需即时生效，可在拦截器中查询最新用户状态，或引入 `token_version`/令牌黑名单机制。
+- **JWT 角色刷新**：当前 JWT 是无状态令牌，角色变更后需要重新登录才能获得新的角色声明；账号注销或禁用已由 `AccountStatusInterceptor` 每请求查询数据库即时拦截（旧 token 分别返回 401/403）。更进一步的角色即时刷新可引入 `token_version` 或在拦截器中使用数据库最新角色。
 
 ### 4. 订单轨迹时间线
 
@@ -507,17 +512,49 @@ LIMIT #{limit}
 
 文档建设内容：
 
-- 全部 28 个业务接口均添加了 `@Tag`、`@Operation`（含唯一 `operationId`、`summary` 和 `description`）以及必要的 `@Parameter` / `@Schema` 注解；
+- 全部 31 个业务接口均添加了 `@Tag`、`@Operation`（含唯一 `operationId`、`summary` 和 `description`）以及必要的 `@Parameter` / `@Schema` 注解；
 - 请求 DTO、响应 VO、`TaskType` 以及统一响应模型 `Result<T>`、`PageResult<T>` 均补充了字段级 `@Schema` 描述、示例和取值范围；
 - 路径参数、查询参数、分页参数、状态筛选和图片上传 `multipart/form-data` 的 `file` 二进制字段均有清晰的 OpenAPI 定义；
 - 控制器中由 JWT 拦截器注入的 `@RequestAttribute`（userId、role 等）通过 `@Parameter(hidden = true)` 隐藏，不会出现在接口参数列表中；
-- 除注册、登录外的所有接口都标注 `@SecurityRequirement(name = "BearerAuth")`；`OpenApiConfig` 注册 HTTP Bearer（JWT）安全方案，Knife4j / Swagger UI 中可点击 **Authorize** 填入登录返回的 token 后直接调试；
-- `springdoc.paths-to-match: /api/**` 只收集业务接口。发布订单与提交评价接口同时兼容末尾带 `/` 的路径，`OpenApiConfig` 中的 `OpenApiCustomizer` 在文档里移除了重复的兼容路径，因此文档仍准确展示 28 个接口；
+- 除公开的注册、登录和 `GET /api/captcha/slider` 外，其余接口都标注 `@SecurityRequirement(name = "BearerAuth")`；`OpenApiConfig` 注册 HTTP Bearer（JWT）安全方案，Knife4j / Swagger UI 中可点击 **Authorize** 填入登录返回的 token 后直接调试；
+- `springdoc.paths-to-match: /api/**` 只收集业务接口。发布订单与提交评价接口同时兼容末尾带 `/` 的路径，`OpenApiConfig` 中的 `OpenApiCustomizer` 在文档里移除了重复的兼容路径，因此文档仍准确展示 31 个接口；
 - 统一响应的 OpenAPI schema 包含 `code`（响应状态码）、`message`（相关信息）和 `data`（业务数据）三个字段；
 - 文档端点位于 `/api/**` 之外，默认无需 JWT 即可打开；生产环境如不希望公开文档，可在 Nginx 或网关层限制访问；
 - Docker Compose 部署时，Nginx 会将 `/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**` 转发到后端，因此默认 `http://localhost:8080/doc.html` 同样可用。
 
-**验证**：`OpenApiIntegrationTest` 解析 `/v3/api-docs`，断言 28 个接口的 `operationId` 集合、每个接口的 summary/description/tag、JWT 安全标注、统一响应 `code/message/data` schema、上传接口的二进制 `file` 字段以及 `BearerAuth` 安全方案；同时验证 `/doc.html`、`/swagger-ui/index.html` 和 `/v3/api-docs/swagger-config` 在未登录时可访问。
+**验证**：`OpenApiIntegrationTest` 解析 `/v3/api-docs`，断言 31 个接口的 `operationId` 集合、每个接口的 summary/description/tag、JWT 安全标注、统一响应 `code/message/data` schema、上传接口的二进制 `file` 字段以及 `BearerAuth` 安全方案；同时验证 `/doc.html`、`/swagger-ui/index.html` 和 `/v3/api-docs/swagger-config` 在未登录时可访问。
+
+### 10. 账号安全：密码强度、滑动验证与注销账户
+
+**注册密码策略**
+
+- 用户名必须全局唯一：Service 先按用户名查询，数据库 `uk_sys_user_username` 唯一索引再做并发兜底，重复注册返回 409“用户名已存在”；
+- 密码不做跨账号唯一性校验，可以与其他账号相同，也可复用旧密码；不会因为“密码重复”拒绝注册；
+- `PasswordSecurityVO.evaluate` 的强密码标准为：长度至少 8 位，且同时包含大写字母、小写字母、数字和特殊字符。不满足时 `weak=true`，`Result.message` 与 `data.passwordSecurity.message` 会提示“密码安全性过低，需更改密码；建议使用大小写字母、数字和特殊字符组合，长度至少 8 位”，并在 `passwordSecurity.suggestions` 中列出缺少的项；
+- 弱密码**不强制阻断**注册（仍返回 HTTP 200），但注册页会实时显示强度提示，注册成功后还会弹出警告；用户可登录后在“我的 → 修改密码”中更换。强密码返回 `passwordSecurity.weak=false`、`passwordSecurity.strength=STRONG` 且不附加警告；
+- 前端 `utils/password.js` 与后端使用同一强度规则；注册 response 的 `passwordSecurity` 字段由后端计算，不能仅靠前端绕过提示。
+
+**图像滑动验证码**
+
+- 新公开接口 `GET /api/captcha/slider` 返回 `SliderCaptchaVO`：带缺口的背景图 `backgroundImage`、待拖动拼图块 `puzzleImage`（均为 PNG data URL）、`captchaId`、尺寸、`puzzleY`、`maxOffset` 和有效期；接口不返回目标横坐标；
+- `SliderCaptchaService` 使用 `SecureRandom` 生成目标位置与背景纹理，服务端内存保存验证码 120 秒；验证允许 ±6 像素误差，且每个 `captchaId` 只能被消费一次（成功或失败都会失效），避免重放；过期的验证码返回 400“滑动验证已失效，请刷新后重试”；
+- 前端 `components/SliderCaptcha.vue` 用原生 range 滑块驱动拼图块水平移动，支持“换一张”；`Register.vue` 和“我的 → 注销账户”弹窗复用该组件；
+- 注册时必须先获取有效验证码，并在 `POST /api/user/register` 的请求体中回传 `captchaId` 与 `captchaX`；服务端在检查用户名唯一性之前验证并消费验证码，避免不通过验证就枚举账号；注销账户同样要求 `captchaId` 与 `captchaX`；
+- 登录环节仍只校验账号密码与账号状态（不含验证码），以保持既有客户端兼容；验证码只用于注册与账户注销等敏感操作。
+
+**“我的”与注销账户**
+
+- 新增登录后页面 `/me`（`views/Profile.vue`，顶部导航与用户菜单“我的”），展示账号资料，并提供“修改密码”和“注销账户”入口；
+- `PUT /api/user/password`：登录用户提交 `oldPassword`、`newPassword`；校验原密码后更新 BCrypt 密文，返回 `PasswordSecurityVO`。弱新密码仍可修改成功，但 `Result.message` 与 `data.weak=true` 给出安全性警告；
+- `DELETE /api/user/account`：需要登录、当前账号的登录密码、`captchaId`、`captchaX`。Service 依次校验滑动验证码、账号未注销且启用、非 ADMIN、密码正确、没有 `PENDING`/`ACCEPTED`/`DELIVERING` 进行中订单；管理员账号不支持自助注销，存在进行中订单返回 409；
+- 注销采用**逻辑注销 + 匿名化**：保留 `sys_user` 行以维持历史订单/轨迹/评价外键，设置 `deleted=1`、`deleted_at=NOW()`、`status=0`、`cert_status=0`，昵称改为“已注销用户”，手机号和头像清空，用户名改为 `deleted_<id>_<随机串>`，密码改为随机值；原用户名可重新注册，历史数据仍可追溯且不再暴露个人资料；
+- `AccountStatusInterceptor` 在每个受保护请求中按 token 的 `userId` 查询数据库，注销后旧 JWT 立即得到 401“账号已注销，请重新登录”，被禁用账号得到 403“账号已被禁用”；因此前端注销成功后会清除本地登录态并跳转登录页；
+- 前端“我的”页面的注销弹窗包含登录密码输入框和滑动验证码，失败时自动刷新验证码；管理员页面上注销按钮禁用并提示不支持自助注销。
+
+**数据库与迁移**
+
+- `sql/init.sql` 与 `backend/src/test/resources/schema-test.sql` 的 `sys_user` 表新增 `deleted`、`deleted_at` 字段；
+- 已初始化的旧库请执行 [sql/migration_20261220_account_security.sql](sql/migration_20261220_account_security.sql)，全新安装直接执行 `init.sql`。
 
 ## 五、目录结构树
 
@@ -537,13 +574,14 @@ campus-runner/
 │       │   │   │   └── RequireRole.java         # 类/方法级角色权限注解
 │       │   │   ├── common/                      # Result、ResultCode、PageResult、BizException、GlobalExceptionHandler
 │       │   │   ├── config/                      # CORS、Jackson、PasswordEncoder、WebMvc（含 /uploads 映射）、SchedulingConfig、OpenAPI
-│       │   │   ├── controller/                  # 用户/任务类型/订单/评价/图片上传/管理员 Controller
+│       │   │   ├── controller/                  # 用户/验证码/任务类型/订单/评价/图片上传/管理员 Controller
 │       │   │   ├── dto/                         # 请求参数对象
 │       │   │   ├── entity/                      # SysUser、TaskType、OrderTask、OrderTrack、Review
 │       │   │   ├── enums/
 │       │   │   │   └── OrderStatus.java         # 订单状态枚举与 canTransfer 状态机
 │       │   │   ├── interceptor/
-│       │   │   │   └── JwtInterceptor.java      # JWT 解析、用户属性注入、@RequireRole 校验
+│       │   │   │   ├── JwtInterceptor.java      # JWT 解析、用户属性注入、@RequireRole 校验
+│       │   │   │   └── AccountStatusInterceptor.java # 注销/禁用账号的旧 token 实时拦截
 │       │   │   ├── mapper/                      # MyBatis Mapper 接口（含 StatsMapper）
 │       │   │   ├── service/
 │       │   │   │   └── impl/                    # 业务实现：状态机、乐观锁、评价、统计、图片上传、超时取消、信誉分等
@@ -559,7 +597,7 @@ campus-runner/
 │           ├── java/com/campus/runner/
 │           │   ├── common/                      # Result、PageResult、BizException 等单元测试
 │           │   ├── enums/                       # OrderStatus 状态机单元测试
-│           │   ├── integration/                 # Auth/Order/Review/Upload/OrderTimeout/CreditScore/OpenApi 集成测试
+│           │   ├── integration/                 # Auth/Captcha/AccountDeletion/Order/Review/Upload/OrderTimeout/CreditScore/OpenApi 集成测试
 │           │   ├── interceptor/                 # JwtInterceptor 测试
 │           │   ├── mapper/                      # Mapper XML 结构检查
 │           │   └── util/                        # JwtUtil 测试
@@ -576,22 +614,24 @@ campus-runner/
 │   ├── public/
 │   │   └── favicon.svg
 │   └── src/
-│       ├── api/                                 # user.js、order.js、taskType.js、review.js、admin.js、upload.js
+│       ├── api/                                 # user.js、captcha.js、order.js、taskType.js、review.js、admin.js、upload.js
 │       ├── components/
 │       │   ├── PhotoUpload.vue                  # el-upload 图片上传、缩略图与大图预览
-│       │   └── ReviewDialog.vue                 # 星级 + 文字评价弹窗
+│       │   ├── ReviewDialog.vue                 # 星级 + 文字评价弹窗
+│       │   └── SliderCaptcha.vue                # 图像滑动验证码：拼图块拖动与刷新
 │       ├── layouts/
 │       │   ├── Layout.vue                       # 用户端顶部导航布局
 │       │   └── AdminLayout.vue                  # 管理端侧边菜单布局
 │       ├── router/index.js                      # 路由定义与登录/ADMIN 守卫
 │       ├── stores/user.js                       # Pinia 用户状态与持久化
-│       ├── utils/                               # request.js（Axios 封装）、dict.js（状态/角色字典）
+│       ├── utils/                               # request.js（Axios 封装）、dict.js（状态/角色字典）、password.js（密码强度规则）
 │       ├── views/
 │       │   ├── Login.vue / Register.vue         # 登录、注册
 │       │   ├── Hall.vue                         # 任务大厅
 │       │   ├── Publish.vue                      # 发布订单（含快递单照片上传）
 │       │   ├── OrderDetail.vue                  # 订单详情、时间线、凭证预览、配送照片上传
 │       │   ├── MyOrders.vue                     # 我发布的 / 我接的单
+│       │   ├── Profile.vue                      # “我的”：账号信息、修改密码、注销账户
 │       │   └── admin/                           # Dashboard、UserManage、RunnerAudit、OrderOverview
 │       ├── App.vue
 │       ├── main.js
@@ -603,7 +643,8 @@ campus-runner/
 ├── sql/
 │   ├── init.sql                                 # 建库、建表、索引、CHECK、外键、测试账号和任务类型
 │   ├── migration_20261215_order_photos.sql      # 旧库升级：增加快递单/送达照片字段
-│   └── migration_20261220_delivery_confirmation.sql  # 旧库升级：增加双方确认送达时间并归一化信誉分
+│   ├── migration_20261220_delivery_confirmation.sql  # 旧库升级：增加双方确认送达时间并归一化信誉分
+│   └── migration_20261220_account_security.sql  # 旧库升级：增加账户注销标记与注销时间
 ├── README.md
 ├── docker-compose.yml                           # MySQL + 后端 + Nginx 三服务编排
 ├── .env.example                                 # 部署环境变量模板
@@ -657,9 +698,11 @@ mysql -u root -p < sql/init.sql
 ```bash
 mysql -u root -p < sql/migration_20261215_order_photos.sql
 mysql -u root -p < sql/migration_20261220_delivery_confirmation.sql
+mysql -u root -p < sql/migration_20261220_account_security.sql
 ```
 
 其中 `migration_20261220_delivery_confirmation.sql` 为订单表增加 `publisher_confirm_time`、`runner_confirm_time` 两个确认时间字段，把升级前已经处于 `DONE` / `REVIEWED` 的订单回填为双方已确认，并把历史版本可能超过 100 的信誉分归一化为 100。旧数据中的评价记录不会删除；新的评价规则由后端强制校验。
+`migration_20261220_account_security.sql` 为用户表增加 `deleted`、`deleted_at` 字段，用于支持账户注销后的匿名化保留与旧 token 拦截；已执行过任一脚本请跳过，不要重复执行。
 
 如果本机 MySQL 的账号、密码或地址与默认配置不同，请修改 `backend/src/main/resources/application.yml`：
 
@@ -706,7 +749,9 @@ npm run dev
 2. 用 `student` 发布一笔订单，可上传一张快递单照片并点击缩略图预览；
 3. 用 `runner01` 浏览任务大厅并抢单，在“开始配送”弹窗中可上传送达照片并预览；
 4. 切回 `student` 点击“确认收货”，再用 `runner01` 点击“确认送达”（双方都确认后订单才变为 `DONE`）；最后由 `student` 评价跑腿员（`runner01` 不能评价发布方）；
-5. 用 `admin` 登录管理后台，查看用户管理、跑腿员审核、订单总览和数据看板。
+5. 打开注册页：先拖动滑块对齐拼图缺口，再填写账号；使用弱密码时注册页会实时提示强度较低，注册成功后还会弹窗提示，可登录后在“我的”中修改密码；
+6. 用任意 USER 或 RUNNER 账号打开顶部“我的”（`/me`），可查看账号信息、修改密码；注销账户需输入登录密码并在弹窗中再次完成滑动验证（管理员账号不支持自助注销）；
+7. 用 `admin` 登录管理后台，查看用户管理、跑腿员审核、订单总览和数据看板。
 
 ### 5. 自动化测试与构建检查（可选）
 
@@ -720,7 +765,7 @@ cd frontend
 npm run build
 ```
 
-当前后端完整测试套件共 53 个用例（28 个单元测试 + 25 个 MockMvc 集成测试），覆盖注册/登录、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双方确认送达、仅发布方评价跑腿员、信誉分 0～100 上下限及低于 60 分停止接单、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信誉分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
+当前后端完整测试套件共 62 个用例（28 个单元测试 + 34 个 MockMvc 集成测试），覆盖注册/登录、滑动验证码、弱密码警告与密码修改、账户注销及旧 token 失效、JWT、RBAC、401/403、发单、大厅、乐观锁并发抢单、非法状态流转、越权取消/确认、双方确认送达、仅发布方评价跑腿员、信誉分 0～100 上下限及低于 60 分停止接单、图片上传、静态图片访问、快递单/送达照片绑定与订单详情回显、超时订单自动取消与系统轨迹、取消/超时扣分和大厅信誉分展示，以及 OpenAPI 接口文档元数据、JWT 安全方案和 Knife4j/Swagger UI 可访问性。详细测试用例、真实 MySQL 接口回归结果及潜在改进点见 [docs/TESTING.md](docs/TESTING.md)。
 
 ## 八、默认测试账号
 
@@ -732,18 +777,18 @@ npm run build
 | `student` | `student123` | `USER` | 0 | 1（正常） | 发布/取消订单、确认收货、评价跑腿员、申请跑腿员 |
 | `runner01` | `runner123` | `RUNNER` | 2（已认证） | 1（正常） | 浏览大厅、抢单、开始配送、确认送达、我接的单；不能评价发布方 |
 
-> 说明：上述密码仅用于课程演示，部署到真实环境前请修改默认密码并替换 JWT 密钥；`cert_status=2` 表示跑腿员认证已通过，可以抢单和配送。
+> 说明：上述密码仅用于课程演示，部署到真实环境前请修改默认密码并替换 JWT 密钥；`cert_status=2` 表示跑腿员认证已通过，可以抢单和配送。演示密码本身不满足新的强密码建议，仅用于登录演示；新注册用户会收到密码安全性提示。管理员账号可修改密码，但不支持自助注销账户。
 
 ## 九、接口清单
 
-全部 28 个业务接口均已添加 OpenAPI 注解，后端启动后可通过 Knife4j `http://localhost:8080/doc.html`、Swagger UI `http://localhost:8080/swagger-ui.html` 或 OpenAPI JSON `http://localhost:8080/v3/api-docs` 查看和在线调试；文档的详细说明见“四、核心设计亮点 → OpenAPI 交互式接口文档”。
+全部 31 个业务接口均已添加 OpenAPI 注解，后端启动后可通过 Knife4j `http://localhost:8080/doc.html`、Swagger UI `http://localhost:8080/swagger-ui.html` 或 OpenAPI JSON `http://localhost:8080/v3/api-docs` 查看和在线调试；文档的详细说明见“四、核心设计亮点 → OpenAPI 交互式接口文档”。
 
 ### 通用约定
 
 - Base URL：`http://localhost:8080/api`；
 - Docker Compose 部署时通过 Nginx 访问，默认 API 基址仍为 `http://localhost:8080/api`（端口由 `WEB_PORT` 决定）；Nginx 只做反向代理，不改写路径，也不改变统一 `Result` 响应结构；
-- 接口文档：Knife4j `/doc.html`、Swagger UI `/swagger-ui.html`、OpenAPI JSON `/v3/api-docs`；除用户注册、登录外的接口在文档中标注 `BearerAuth`，点击 **Authorize** 填入登录返回的 token 即可调试；
-- 除注册、登录外，所有接口都需要在请求头携带 `Authorization: Bearer <token>`；
+- 接口文档：Knife4j `/doc.html`、Swagger UI `/swagger-ui.html`、OpenAPI JSON `/v3/api-docs`；除公开的注册、登录、滑动验证码接口外，其余接口在文档中标注 `BearerAuth`，点击 **Authorize** 填入登录返回的 token 即可调试；
+- 除注册、登录和 `GET /api/captcha/slider` 外，所有接口都需要在请求头携带 `Authorization: Bearer <token>`；
 - 图片上传接口使用 `multipart/form-data`，文件字段名为 `file`；成功后返回 `url`（形如 `/uploads/<uuid>.<ext>`），该 URL 可通过 `http://localhost:8080` 加路径直接访问；
 - 统一响应格式：
 
@@ -759,16 +804,19 @@ npm run build
 - 分页接口返回的 `data` 中包含 `total`、`list`、`pageNum`、`pageSize`；
 - “登录用户”指 `USER`、`RUNNER`、`ADMIN` 中任一已登录账号；`@RequireRole` 的角色校验之外，Service 还会做订单归属、订单参与方、跑腿员认证状态等业务校验。
 
-### 接口列表（共 28 个）
+### 接口列表（共 31 个）
 
 | 模块 | 方法 | 路径 | 说明 | 所需角色 |
 | --- | --- | --- | --- | --- |
-| 用户 | POST | `/api/user/register` | 用户注册，role 缺省 USER；支持 USER/RUNNER，禁止注册 ADMIN | 公开 |
+| 用户 | POST | `/api/user/register` | 用户注册：需提交有效 `captchaId`、`captchaX`；用户名唯一、密码可重复；role 缺省 USER，支持 USER/RUNNER，禁止注册 ADMIN；弱密码仍可注册，但返回 `passwordSecurity` 与警告信息 | 公开 |
 | 用户 | POST | `/api/user/login` | 账号密码登录，返回 JWT 与用户信息 | 公开 |
 | 用户 | GET | `/api/user/info` | 查询当前登录用户信息 | 登录用户 |
 | 用户 | PUT | `/api/user/profile` | 修改当前用户昵称、手机号、头像 | 登录用户 |
+| 用户 | PUT | `/api/user/password` | 修改登录密码：提交 `oldPassword`、`newPassword`；校验原密码后更新并返回新密码的 `PasswordSecurityVO`（弱新密码会警告） | 登录用户 |
+| 用户 | DELETE | `/api/user/account` | 注销当前账户：提交登录密码、`captchaId`、`captchaX`；管理员不支持、有进行中订单返回 409；注销后匿名化资料、旧 token 立即失效 | 登录用户（仅 USER、RUNNER） |
 | 用户 | POST | `/api/user/runner/apply` | 提交跑腿员认证申请，`cert_status` 变为 1 | USER |
 | 任务类型 | GET | `/api/task-type/list` | 查询任务类型列表，供发单页和筛选使用 | 登录用户 |
+| 验证码 | GET | `/api/captcha/slider` | 获取图像滑动验证码：返回背景图、拼图块（PNG data URL）、`captchaId`、尺寸和 `maxOffset`；120 秒有效、一次性消费，不返回目标位置 | 公开 |
 | 文件上传 | POST | `/api/upload/image` | multipart 上传图片，字段 `file`；仅支持 JPG/PNG/GIF/WebP、单张最多 5MB，保存到本地上传目录并返回 URL | 登录用户 |
 | 订单 | POST | `/api/order` | 发布订单，初始状态为 PENDING，并写入创建轨迹；可传 `waybill_photo` 保存快递单照片 URL | USER、RUNNER |
 | 订单 | GET | `/api/order/hall` | 任务大厅：仅返回 PENDING 且排除自己发布的订单，支持 `task_type_id`、`sortBy`、`sortOrder`、分页；每条订单包含 `publisherCreditScore` | 登录用户 |
@@ -794,15 +842,17 @@ npm run build
 
 补充：管理端四个 Controller 都在类级别使用 `@RequireRole({"ADMIN"})`；管理员不能禁用自己，也不能降级自己。图片上传接口返回的 `url` 在订单中保存为相对路径，图片本身由 `/uploads/**` 静态资源映射提供；如需完整地址可直接使用上传响应中的 `fullUrl`。接口权限实现细节和测试覆盖可在 `backend/src/main/java/com/campus/runner/controller/`、`backend/src/main/java/com/campus/runner/controller/UploadController.java`、`backend/src/main/java/com/campus/runner/interceptor/JwtInterceptor.java` 以及 [docs/TESTING.md](docs/TESTING.md) 中查看。
 
-本期新增的超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口；因此上述接口设计清单仍为 28 个，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
+超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
 
-本轮送达确认与评价规则同样复用既有接口，不新增 HTTP 接口：`PUT /api/order/{id}/confirm` 由发布方和跑腿员分别调用；`POST /api/review` 仅允许发布方调用。订单详情响应在原有字段基础上增加 `publisherConfirmTime`、`runnerConfirmTime`；所有成功和失败响应仍使用统一 `Result{code,message,data}`（失败时 `data=null`），接口清单仍为 28 个。
+送达确认与评价规则复用既有接口，不新增 HTTP 接口：`PUT /api/order/{id}/confirm` 由发布方和跑腿员分别调用；`POST /api/review` 仅允许发布方调用。订单详情响应在原有字段基础上增加 `publisherConfirmTime`、`runnerConfirmTime`。
+
+本轮账号安全新增 3 个接口：`GET /api/captcha/slider`（公开）、`PUT /api/user/password`、`DELETE /api/user/account`，接口清单从 28 个增至 31 个。注册接口的 `RegisterVO` 在用户信息之外新增 `passwordSecurity`（`strength`、`weak`、`message`、`suggestions`），弱密码会同时体现在 `Result.message` 中。注销和密码接口同样返回统一 `Result{code,message,data}`，失败时 `data=null`；完整接口列表以本节表格和 Knife4j 文档为准。
 
 信誉分字段 `publisherCreditScore` 已补充到任务大厅及订单列表/详情返回对象中，字段值由服务端实时读取 `sys_user.credit_score`，取值范围 0～100；用户自身信誉分仍通过 `GET /api/user/info` 的 `creditScore` 返回。信誉分低于 60 的跑腿员调用 `/api/order/{id}/grab` 获取 HTTP 403、`code=403`、`message=信誉分低于 60，已暂停接单`，接口数量和路径不变。
 
-Docker 部署不会新增或修改 HTTP 接口，接口清单仍为上述 28 个；Nginx 托管前端静态资源，并将 `/api`、`/uploads` 及接口文档路径转发到后端。
+Docker 部署不会修改 HTTP 接口，接口清单为上述 31 个；Nginx 托管前端静态资源，并将 `/api`、`/uploads` 及接口文档路径转发到后端。
 
-OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页面；接口文档及其静态资源端点（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）不计入上述 28 个业务接口。各接口的 OpenAPI 元数据、参数/返回模型和 JWT 安全标注已全部补齐。
+OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页面；接口文档及其静态资源端点（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）不计入上述 31 个业务接口。各接口的 OpenAPI 元数据、参数/返回模型和 JWT 安全标注已全部补齐。
 
 ## 十、功能截图占位
 
@@ -810,7 +860,7 @@ OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页�
 
 > **图 1　登录 / 注册页**（建议文件：`docs/screenshots/01-login.png`）
 >
-> 说明：展示账号密码登录表单、注册入口、前端必填与密码长度校验提示；可同时说明管理员登录后的跳转逻辑。
+> 说明：展示账号密码登录表单、注册入口、注册页的密码强度提示与图像滑动验证码；可同时说明管理员登录后的跳转逻辑。
 >
 > 截图占位：待补充实际截图。
 
@@ -874,6 +924,12 @@ OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页�
 >
 > 截图占位：待补充实际截图。
 
+> **图 12　我的 - 账户安全**（建议文件：`docs/screenshots/12-profile-security.png`）
+>
+> 说明：展示 `/me` 页面的账号信息卡，“账户安全”区域的修改密码入口与注销账户入口，以及注销弹窗中的登录密码、图像滑动验证码和“确认注销”按钮。
+>
+> 截图占位：待补充实际截图。
+
 ## 十一、Docker 部署
 
 项目提供多阶段 Dockerfile 和 Docker Compose 一键部署方案，将 MySQL 8、Spring Boot 后端和 Nginx 托管的前端组合在一起：
@@ -907,8 +963,8 @@ http://localhost:8080
 接口文档同样通过 Nginx 暴露：`http://localhost:8080/doc.html`（Knife4j）、`http://localhost:8080/swagger-ui.html`（Swagger UI）、`http://localhost:8080/v3/api-docs`（OpenAPI JSON）。
 
 - 默认只暴露 Nginx 的 `${WEB_PORT:-8080}` 到宿主机；MySQL 和后端仅在 Compose 内部网络可达；
-- Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads`、`/doc.html`、`/webjars/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs/**` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，28 个接口及统一 `Result{code,message,data}` 响应保持不变；
-- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 53 个测试全部通过）；
+- Nginx 托管 `frontend/dist` 静态资源，并将 `/api`、`/uploads`、`/doc.html`、`/webjars/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs/**` 转发到后端；API 基址为 `http://localhost:${WEB_PORT}/api`，31 个接口及统一 `Result{code,message,data}` 响应保持不变；
+- 后端镜像为了让构建更快默认跳过测试；镜像构建前请按“七、启动步骤”执行 `mvn test`（当前 62 个测试全部通过）；
 - MySQL 数据持久化在 `mysql_data` 卷，上传图片持久化在 `backend_uploads` 卷；`sql/init.sql` 只在首次创建空数据卷时执行；
 - 需要重置演示数据时执行 `docker compose down -v`，然后重新执行 `docker compose up -d --build`（会删除数据库和上传文件）；
 - 默认演示账号仍为 `admin/admin123`、`student/student123`、`runner01/runner123`。

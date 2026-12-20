@@ -6,7 +6,8 @@
 
     <!-- sys_user 基础 CRUD；insert 与 updateById 只写入非空字段，create_time/update_time 由数据库自动维护 -->
     <sql id="BaseColumnList">
-        id, username, password, nickname, phone, avatar, role, cert_status, credit_score, status, create_time, update_time
+        id, username, password, nickname, phone, avatar, role, cert_status, credit_score, status, deleted, deleted_at,
+        create_time, update_time
     </sql>
 
     <insert id="insert" parameterType="SysUser" useGeneratedKeys="true" keyProperty="id">
@@ -88,6 +89,22 @@
         SET credit_score = LEAST(100, GREATEST(0, credit_score + #{delta})),
             update_time = CURRENT_TIMESTAMP
         WHERE id = #{id}
+    </update>
+
+    <update id="softDeleteAccount">
+        UPDATE sys_user
+        SET username = #{anonymousUsername},
+            password = #{encodedPassword},
+            nickname = '已注销用户',
+            phone = NULL,
+            avatar = NULL,
+            cert_status = 0,
+            status = 0,
+            deleted = 1,
+            deleted_at = CURRENT_TIMESTAMP,
+            update_time = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+          AND deleted = 0
     </update>
 
     <select id="count" resultType="long">

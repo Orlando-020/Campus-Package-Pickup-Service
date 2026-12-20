@@ -2,6 +2,7 @@ package com.campus.runner.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import com.fasterxml.jackson.annotation.JsonAlias;
 
 /**
  * 用户注册请求。
@@ -41,4 +42,20 @@ public class RegisterRequest {
     @Schema(description = "注册角色，仅允许 USER 或 RUNNER，缺省为 USER", example = "USER",
             allowableValues = {"USER", "RUNNER"})
     private String role;
+
+    /**
+     * 图像滑动验证码 ID。
+     */
+    @Schema(description = "滑动验证码 ID，由 GET /api/captcha/slider 返回",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+    @JsonAlias("captcha_id")
+    private String captchaId;
+
+    /**
+     * 滑块横向偏移量，需与拼图缺口位置对齐。
+     */
+    @Schema(description = "滑块横向偏移量（像素），需与拼图缺口位置对齐", example = "142",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+    @JsonAlias("captcha_x")
+    private Integer captchaX;
 }

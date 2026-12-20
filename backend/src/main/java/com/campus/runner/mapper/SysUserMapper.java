@@ -43,6 +43,16 @@ public interface SysUserMapper {
     int addCreditScore(@Param("id") Long id, @Param("delta") int delta);
 
     /**
+     * 注销账户：保留用户行及其历史数据引用，清除联系方式、头像、昵称和原用户名，
+     * 写入随机密码摘要，并把账号标记为禁用和已注销。
+     *
+     * @return 受影响行数；0 表示账号已注销或不存在
+     */
+    int softDeleteAccount(@Param("id") Long id,
+                          @Param("anonymousUsername") String anonymousUsername,
+                          @Param("encodedPassword") String encodedPassword);
+
+    /**
      * 管理员用户分页查询：可按角色精确筛选、按用户名关键字模糊筛选，按 id 倒序。
      */
     List<SysUser> selectAdminUserList(@Param("role") String role,

@@ -1,5 +1,6 @@
 package com.campus.runner.integration;
 
+import com.campus.runner.service.SliderCaptchaService;
 import com.campus.runner.util.JwtUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -60,8 +62,12 @@ abstract class BaseIntegrationTest {
     @Autowired
     protected JwtUtil jwtUtil;
 
+    @Autowired
+    protected SliderCaptchaService sliderCaptchaService;
+
     @BeforeEach
     void resetDatabase() {
+        sliderCaptchaService.clearForTests();
         jdbcTemplate.update("DELETE FROM review");
         jdbcTemplate.update("DELETE FROM order_track");
         jdbcTemplate.update("DELETE FROM order_task");
@@ -149,6 +155,18 @@ abstract class BaseIntegrationTest {
         return mockMvc.perform(builder).andReturn();
     }
 
+    /**
+     * 获取一组有效滑动验证码，并把 captchaId 和正确滑块偏移量加入请求体。
+     */
+    protected Map<String, Object> withSliderCaptcha(Map<String, Object> body) throws Exception {
+        JsonNode captcha = expectOk(getJson("/api/captcha/slider", null));
+        String captchaId = captcha.path("captchaId").asText();
+        Map<String, Object> request = new LinkedHashMap<>(body);
+        request.put("captchaId", captchaId);
+        request.put("captchaX", sliderCaptchaService.getTargetOffsetForTests(captchaId));
+        return request;
+    }
+
     protected MvcResult postJson(String path, String token, Object body) throws Exception {
         MockHttpServletRequestBuilder builder = post(path).accept(MediaType.APPLICATION_JSON);
         addToken(builder, token);
@@ -160,6 +178,15 @@ abstract class BaseIntegrationTest {
 
     protected MvcResult putJson(String path, String token, Object body) throws Exception {
         MockHttpServletRequestBuilder builder = put(path).accept(MediaType.APPLICATION_JSON);
+        addToken(builder, token);
+        if (body != null) {
+            builder.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
+        }
+        return mockMvc.perform(builder).andReturn();
+    }
+
+    protected MvcResult deleteJson(String path, String token, Object body) throws Exception {
+        MockHttpServletRequestBuilder builder = delete(path).accept(MediaType.APPLICATION_JSON);
         addToken(builder, token);
         if (body != null) {
             builder.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));

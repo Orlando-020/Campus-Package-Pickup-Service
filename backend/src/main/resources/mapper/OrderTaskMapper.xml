@@ -188,6 +188,13 @@
         </if>
     </select>
 
+    <select id="countActiveOrdersByUser" resultType="long">
+        SELECT COUNT(*)
+        FROM order_task
+        WHERE (publisher_id = #{userId} OR runner_id = #{userId})
+          AND status IN ('PENDING', 'ACCEPTED', 'DELIVERING')
+    </select>
+
     <!-- 管理员订单总览的公共条件：状态 + create_time 范围 -->
     <sql id="AdminOrderWhere">
         <where>

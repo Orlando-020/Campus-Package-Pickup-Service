@@ -45,6 +45,8 @@ CREATE TABLE `sys_user` (
     `cert_status` TINYINT NOT NULL DEFAULT 0 COMMENT '跑腿员认证状态：0-未认证，1-待审核，2-已通过，3-已驳回',
     `credit_score` INT NOT NULL DEFAULT 100 COMMENT '信誉分，默认100，最高100，最低0；跑腿员低于60暂停接单',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '账号状态：1-正常，0-禁用',
+    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '是否已注销：0-正常，1-已注销（账号已匿名化）',
+    `deleted_at` DATETIME DEFAULT NULL COMMENT '账号注销时间',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，记录更新时自动刷新',
     PRIMARY KEY (`id`),
@@ -54,7 +56,8 @@ CREATE TABLE `sys_user` (
     CONSTRAINT `chk_sys_user_role` CHECK (`role` IN ('USER', 'RUNNER', 'ADMIN')),
     CONSTRAINT `chk_sys_user_cert_status` CHECK (`cert_status` IN (0, 1, 2, 3)),
     CONSTRAINT `chk_sys_user_credit_score` CHECK (`credit_score` BETWEEN 0 AND 100),
-    CONSTRAINT `chk_sys_user_status` CHECK (`status` IN (0, 1))
+    CONSTRAINT `chk_sys_user_status` CHECK (`status` IN (0, 1)),
+    CONSTRAINT `chk_sys_user_deleted` CHECK (`deleted` IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户表：存储普通用户、跑腿员和管理员的账号、角色、认证与信用信息';
 
 -- ============================================================================

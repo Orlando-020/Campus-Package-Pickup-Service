@@ -34,7 +34,7 @@ public class OpenApiConfig {
                                 校园跑腿代取平台后端接口文档。
 
                                 - 所有业务接口统一以 `/api` 为前缀；
-                                - 除用户注册、登录外，接口均需要在请求头携带 `Authorization: Bearer <token>`；
+                                - 除用户注册、登录和 `GET /api/captcha/slider` 外，接口均需要在请求头携带 `Authorization: Bearer <token>`；
                                 - 统一响应格式为 `Result{code,message,data}`，`code` 与 HTTP 状态码保持一致，`message` 为提示信息，`data` 为业务数据；
                                 - Knife4j 交互式文档入口：`/doc.html`；OpenAPI JSON：`/v3/api-docs`。"""))
                 .components(new Components()
@@ -47,7 +47,7 @@ public class OpenApiConfig {
 
     /**
      * 发布订单与提交评价接口同时支持路径末尾带斜杠的兼容写法。
-     * 该兼容路径与规范路径指向同一个接口，文档中只保留规范的 28 个接口路径。
+     * 该兼容路径与规范路径指向同一个接口，文档中只保留规范的 31 个接口路径。
      */
     @Bean
     public OpenApiCustomizer canonicalPathCustomizer() {

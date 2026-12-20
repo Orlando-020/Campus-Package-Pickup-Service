@@ -23,10 +23,12 @@ class OpenApiIntegrationTest extends BaseIntegrationTest {
     private static final Set<String> HTTP_METHODS =
             Set.of("get", "post", "put", "delete", "patch", "head", "options", "trace");
 
-    private static final Set<String> PUBLIC_OPERATION_IDS = Set.of("userRegister", "userLogin");
+    private static final Set<String> PUBLIC_OPERATION_IDS =
+            Set.of("userRegister", "userLogin", "getSliderCaptcha");
 
     private static final Set<String> EXPECTED_OPERATION_IDS = Set.of(
-            "userRegister", "userLogin", "getCurrentUser", "applyRunner", "updateProfile",
+            "userRegister", "userLogin", "getCurrentUser", "applyRunner", "updateProfile", "changePassword",
+            "deleteCurrentAccount", "getSliderCaptcha",
             "listTaskTypes", "uploadImage", "publishOrder", "listMyPublishedOrders", "cancelOrder",
             "confirmOrder", "listHallOrders", "grabOrder", "deliverOrder", "listMyTakenOrders",
             "getOrderDetail", "createReview", "listOrderReviews", "adminListUsers",
@@ -48,7 +50,7 @@ class OpenApiIntegrationTest extends BaseIntegrationTest {
         assertThat(doc.path("paths").size()).isGreaterThan(0);
 
         Map<String, JsonNode> operations = collectOperations(doc);
-        assertThat(operations).hasSize(28);
+        assertThat(operations).hasSize(31);
         assertThat(operations.keySet()).containsExactlyInAnyOrderElementsOf(EXPECTED_OPERATION_IDS);
         doc.path("paths").fieldNames().forEachRemaining(path -> {
             assertThat(path).startsWith("/api/");

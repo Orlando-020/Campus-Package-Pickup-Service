@@ -108,6 +108,11 @@ public interface OrderTaskMapper {
     long countByRunner(@Param("runnerId") Long runnerId, @Param("status") String status);
 
     /**
+     * 统计用户作为发布方或接单跑腿员的进行中订单数（PENDING / ACCEPTED / DELIVERING）。
+     */
+    long countActiveOrdersByUser(@Param("userId") Long userId);
+
+    /**
      * 管理员全平台订单分页查询：可按状态、创建时间范围筛选，按 create_time、id 倒序。
      */
     List<OrderTask> selectAdminOrders(@Param("status") String status,

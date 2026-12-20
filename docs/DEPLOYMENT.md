@@ -137,7 +137,7 @@ OpenAPI JSON：http://localhost:8080/v3/api-docs
 
 这些演示账号仅用于课程展示，生产环境请通过管理员后台维护账号并修改默认密码。
 
-> 后端 Docker 镜像为了提高部署构建速度使用 `mvn -DskipTests` 打包；发布前请在本地或 CI 中执行 `mvn test`（当前 53 个测试全部通过）。
+> 后端 Docker 镜像为了提高部署构建速度使用 `mvn -DskipTests` 打包；发布前请在本地或 CI 中执行 `mvn test`（当前 62 个测试全部通过）。
 
 ## 6. 启动验证
 
@@ -203,6 +203,18 @@ docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" campus
 
 ```powershell
 Get-Content -Raw -Encoding UTF8 .\sql\migration_20261220_delivery_confirmation.sql |
+  docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+```
+
+新增账号注销字段（已注销标记、注销时间）的迁移脚本执行方式相同（仅对尚未执行过的旧数据库执行一次）：
+
+```bash
+docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" campus_runner' \
+  < sql/migration_20261220_account_security.sql
+```
+
+```powershell
+Get-Content -Raw -Encoding UTF8 .\sql\migration_20261220_account_security.sql |
   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
 ```
 
@@ -286,7 +298,7 @@ docker compose ps
 
 ## 12. 与接口清单的关系
 
-本次 Docker 部署只增加构建、编排和反向代理文件，**不新增 HTTP 接口**。系统接口清单仍为 [README 第九节](../README.md#九接口清单) 中的 28 个接口，所有接口均已在代码中添加 OpenAPI 注解，可通过 `/doc.html` 或 `/swagger-ui.html` 查看和调试，并继续使用统一的：
+本次 Docker 部署只增加构建、编排和反向代理文件，**不修改业务接口的语义或统一响应结构**。系统接口清单以 [README 第九节](../README.md#九接口清单) 为准（当前共 31 个接口），所有接口均已在代码中添加 OpenAPI 注解，可通过 `/doc.html` 或 `/swagger-ui.html` 查看和调试，并继续使用统一的：
 
 ```json
 {
@@ -298,4 +310,4 @@ docker compose ps
 
 `code` 为业务状态码，与 HTTP 状态码保持一致；`message` 为相关信息；`data` 为业务数据。Docker 部署时通过 Nginx 访问的 API 基址为 `http://localhost:${WEB_PORT}/api`。
 
-接口文档相关路径（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）属于文档与静态资源端点，不计入 28 个业务接口。
+接口文档相关路径（`/doc.html`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/**`、`/v3/api-docs/**`）属于文档与静态资源端点，不计入 31 个业务接口。
