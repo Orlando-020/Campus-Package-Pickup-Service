@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { getMyPublishedOrders, getMyTakenOrders } from '@/api/order'
@@ -10,7 +10,23 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const activeTab = ref(route.query.tab === 'taken' ? 'taken' : 'published')
+function resolveTab(tab) {
+  if (tab === 'taken' || tab === 'published') {
+    return tab
+  }
+  // 接单方进入“我的订单”默认查看“我接的单”；普通用户/管理员仍默认查看“我发布的”
+  return userStore.role === 'RUNNER' ? 'taken' : 'published'
+}
+
+const activeTab = ref(resolveTab(route.query.tab))
+const tabOrder = computed(() =>
+  userStore.role === 'RUNNER' ? ['taken', 'published'] : ['published', 'taken'],
+)
+const pageDescription = computed(() =>
+  userStore.role === 'RUNNER'
+    ? '接单方默认展示“我接的单”，可切换到“我发布的”查看自己发布的订单。'
+    : '查看我发布的订单与我接的单，跟踪订单从待接单到评价完成的全部状态。',
+)
 const statusFilter = ref('')
 const orders = ref([])
 const total = ref(0)
@@ -72,11 +88,28 @@ async function loadOrders() {
   }
 }
 
-function handleTabChange() {
+function handleTabChange(tab) {
   pageNum.value = 1
   statusFilter.value = ''
+  if (route.query.tab !== tab) {
+    router.replace({ query: { ...route.query, tab } }).catch(() => {})
+  }
   loadOrders()
 }
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    const nextTab = resolveTab(tab)
+    if (nextTab === activeTab.value) {
+      return
+    }
+    activeTab.value = nextTab
+    pageNum.value = 1
+    statusFilter.value = ''
+    loadOrders()
+  },
+)
 
 function handleFilterChange() {
   pageNum.value = 1
@@ -105,13 +138,17 @@ onMounted(loadOrders)
   <div class="page">
     <div class="page-heading">
       <h1>我的订单</h1>
-      <p>查看我发布的订单与我接的单，跟踪订单从待接单到评价完成的全部状态。</p>
+      <p>{{ pageDescription }}</p>
     </div>
 
     <el-card class="orders-card" shadow="never">
       <el-tabs v-model="activeTab" class="orders-tabs" @tab-change="handleTabChange">
-        <el-tab-pane label="我发布的" name="published" />
-        <el-tab-pane label="我接的单" name="taken" />
+        <el-tab-pane
+          v-for="tab in tabOrder"
+          :key="tab"
+          :label="tab === 'taken' ? '我接的单' : '我发布的'"
+          :name="tab"
+        />
       </el-tabs>
 
       <div class="filter-bar">

@@ -632,7 +632,7 @@ campus-runner/
 │       │   ├── Hall.vue                         # 任务大厅
 │       │   ├── Publish.vue                      # 发布订单（含快递单照片上传）
 │       │   ├── OrderDetail.vue                  # 订单详情、时间线、凭证预览、配送照片上传
-│       │   ├── MyOrders.vue                     # 我发布的 / 我接的单
+│       │   ├── MyOrders.vue                     # 我的订单：跑腿员默认“我接的单”，其他角色默认“我发布的”
 │       │   ├── Profile.vue                      # “我的”：账号信息、修改密码、注销账户
 │       │   └── admin/                           # Dashboard、UserManage、RunnerAudit、OrderOverview
 │       ├── App.vue
@@ -826,7 +826,7 @@ npm run build
 | 订单 | POST | `/api/order` | 发布订单，初始状态为 PENDING，并写入创建轨迹；可传 `waybill_photo` 保存快递单照片 URL | USER、RUNNER |
 | 订单 | GET | `/api/order/hall` | 任务大厅：返回所有进行中且排除自己发布的订单（PENDING、ACCEPTED、DELIVERING），接单后仍保留任务摘要信息；双方确认完成变为 DONE 后订单退出大厅（REVIEWED、CANCELLED 也不展示），但保留在“我的订单”中；仅 PENDING 可抢单；支持 `task_type_id`、`sortBy`、`sortOrder`、分页；每条订单包含 `publisherCreditScore` | 登录用户 |
 | 订单 | GET | `/api/order/my-published` | 查询我发布的订单，支持状态筛选和分页 | USER、RUNNER |
-| 订单 | GET | `/api/order/my-taken` | 查询我接的单，支持状态筛选和分页 | RUNNER（已认证且启用） |
+| 订单 | GET | `/api/order/my-taken` | 查询我接的单，支持状态筛选和分页；接单跑腿员的前端“我的订单”默认展示此页签 | RUNNER（已认证且启用） |
 | 订单 | GET | `/api/order/{id}` | 订单详情、轨迹、双方确认送达时间（`publisherConfirmTime`、`runnerConfirmTime`）和评价信息 | 登录用户（发布方、接单方或 ADMIN） |
 | 订单 | PUT | `/api/order/{id}/cancel` | 取消订单；PENDING 可直接取消，ACCEPTED 必须传 `reason` | USER、RUNNER（仅发布方） |
 | 订单 | PUT | `/api/order/{id}/grab` | 抢单；使用 `status=PENDING` + `version` 乐观锁；信誉分低于 60 返回 403 并暂停接单 | RUNNER（已认证、启用、信誉分 ≥ 60，且不能抢自己的订单） |
@@ -850,6 +850,8 @@ npm run build
 超时订单自动取消由后台 `@Scheduled` 任务 `OrderTimeoutCancelJob` 调度执行，不暴露 HTTP 接口，任务实现细节见“四、核心设计亮点 → 超时订单自动取消”。
 
 送达确认与评价规则复用既有接口，不新增 HTTP 接口：`PUT /api/order/{id}/confirm` 由发布方和跑腿员分别调用；`POST /api/review` 仅允许发布方调用。订单详情响应在原有字段基础上增加 `publisherConfirmTime`、`runnerConfirmTime`。
+
+前端“我的订单”页签按角色默认选中：`RUNNER` 进入“我的订单”默认展示“我接的单”（调用 `GET /api/order/my-taken`，页签顺序也将“我接的单”排在前），仍可手动切换到“我发布的”；`USER` / `ADMIN` 默认展示“我发布的”。发单成功后的跳转使用 `/my?tab=published` 保留明确选择，`?tab=taken` 可直达我接的单。本次修复只调整前端页签的默认值与路由同步，不新增或修改接口，接口总数仍为 31 个，响应仍为统一的 `Result{code,message,data}`。
 
 本轮账号安全新增 3 个接口：`GET /api/captcha/slider`（公开）、`PUT /api/user/password`、`DELETE /api/user/account`，接口清单从 28 个增至 31 个。注册接口的 `RegisterVO` 在用户信息之外新增 `passwordSecurity`（`strength`、`weak`、`message`、`suggestions`），弱密码会同时体现在 `Result.message` 中。注销和密码接口同样返回统一 `Result{code,message,data}`，失败时 `data=null`；完整接口列表以本节表格和 Knife4j 文档为准。
 
@@ -883,7 +885,7 @@ OpenAPI 文档由 springdoc 生成，Knife4j 与 Swagger UI 提供交互式页�
 
 > **图 4　我的订单**（建议文件：`docs/screenshots/04-my-orders.png`）
 >
-> 说明：展示“我发布的 / 我接的单”双 Tab、状态筛选、`el-table` 列表、不同状态对应的 `el-tag` 颜色和分页。
+> 说明：展示“我接的单 / 我发布的”双 Tab（跑腿员默认选中并优先展示“我接的单”，普通用户默认“我发布的”）、状态筛选、`el-table` 列表、不同状态对应的 `el-tag` 颜色和分页。
 >
 > 截图占位：待补充实际截图。
 
