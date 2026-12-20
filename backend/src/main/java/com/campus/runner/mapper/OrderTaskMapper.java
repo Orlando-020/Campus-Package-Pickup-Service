@@ -60,7 +60,8 @@ public interface OrderTaskMapper {
                                      @Param("limit") int limit);
 
     /**
-     * 查询接单大厅：仅 PENDING 订单、排除当前用户自己发布的订单，可按任务类型筛选。
+     * 查询接单大厅：返回未取消订单（含接单后的全部状态，保留任务信息）、
+     * 排除当前用户自己发布的订单，可按任务类型筛选。
      *
      * @param taskTypeId        任务类型 ID，可为 null
      * @param excludePublisherId 需要排除的发布者 ID（当前用户）

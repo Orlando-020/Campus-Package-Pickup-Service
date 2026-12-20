@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
 
 import { applyRunner as applyRunnerApi } from '@/api/user'
 import { getHallOrders, grabOrder } from '@/api/order'
@@ -9,6 +10,7 @@ import { useUserStore } from '@/stores/user'
 import { getOrderStatusMeta } from '@/utils/dict'
 
 const userStore = useUserStore()
+const router = useRouter()
 
 const taskTypes = ref([])
 const orders = ref([])
@@ -20,6 +22,7 @@ const sortMode = ref('time')
 const loading = ref(false)
 const grabbingId = ref(null)
 const applying = ref(false)
+const currentUserId = computed(() => userStore.userInfo?.id)
 
 const isCertifiedRunner = computed(
   () =>
@@ -154,6 +157,10 @@ async function handleGrab(order) {
   }
 }
 
+function goOrderDetail(orderId) {
+  router.push(`/order/${orderId}`)
+}
+
 async function handleApplyRunner() {
   if (!canApplyRunner.value || applying.value) {
     return
@@ -187,7 +194,7 @@ onMounted(async () => {
     <div class="page-heading">
       <div>
         <h1>任务大厅</h1>
-        <p>浏览待接单任务，找到合适的校园跑腿订单。</p>
+        <p>浏览校园跑腿任务及其最新状态；待接单任务可抢单，接单后任务信息仍会保留展示。</p>
       </div>
       <div class="sort-control">
         <span class="sort-label">排序</span>
@@ -297,6 +304,7 @@ onMounted(async () => {
           <div class="card-footer">
             <span class="order-no">订单号：{{ order.orderNo }}</span>
             <el-button
+              v-if="order.status === 'PENDING'"
               type="primary"
               :loading="grabbingId === order.id"
               :disabled="isLowCredit || (grabbingId !== null && grabbingId !== order.id)"
@@ -304,6 +312,15 @@ onMounted(async () => {
             >
               抢单
             </el-button>
+            <el-button
+              v-else-if="order.runnerId === currentUserId"
+              type="primary"
+              plain
+              @click="goOrderDetail(order.id)"
+            >
+              查看我的接单
+            </el-button>
+            <span v-else class="closed-tip">当前不可抢单</span>
           </div>
         </el-card>
       </el-col>
@@ -519,6 +536,12 @@ onMounted(async () => {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.closed-tip {
+  flex-shrink: 0;
+  color: #9ca3af;
+  font-size: 12px;
 }
 
 .page-pagination {

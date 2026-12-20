@@ -236,7 +236,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public PageResult<OrderListVO> hall(Long userId, Long taskTypeId, String sortBy, String sortOrder,
                                         int pageNum, int pageSize) {
-        // 所有登录用户都可以浏览大厅，抢单权限在 grab 方法中单独校验
+        // 任务大厅保留未取消订单（含接单后的各状态）；仅 PENDING 可抢单，权限在 grab 方法中校验
         requireActiveUser(userId);
         int offset = resolveOffset(pageNum, pageSize);
         String sortField = normalizeSortBy(sortBy);

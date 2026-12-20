@@ -113,9 +113,9 @@
         LIMIT #{limit}
     </select>
 
-    <!-- 接单大厅公共条件：仅待接单且不是当前用户自己发布的订单 -->
+    <!-- 接单大厅公共条件：保留所有未取消的任务（接单后仍可查看），但排除当前用户自己发布的订单 -->
     <sql id="HallWhere">
-        WHERE status = 'PENDING'
+        WHERE status != 'CANCELLED'
           AND publisher_id != #{excludePublisherId}
         <if test="taskTypeId != null">
           AND task_type_id = #{taskTypeId}

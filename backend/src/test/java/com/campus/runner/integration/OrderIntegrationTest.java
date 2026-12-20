@@ -58,6 +58,52 @@ class OrderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @DisplayName("接单后任务信息仍保留在任务大厅；接单后状态不可再次抢单，取消后不再展示")
+    void acceptedOrderShouldRemainInHallWithTaskInfo() throws Exception {
+        Session publisher = login("student", "student123");
+        Session runner = login("runner01", "runner123");
+        Session otherRunner = login("runner02", "runner123");
+        long orderId = publishDefaultOrder(publisher.token()).path("id").asLong();
+
+        expectOk(putJson("/api/order/" + orderId + "/grab", runner.token(), null));
+        JsonNode hall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
+        assertThat(hall.path("total").asLong()).isEqualTo(1);
+        JsonNode item = hall.path("list").get(0);
+        assertThat(item.path("id").asLong()).isEqualTo(orderId);
+        assertThat(item.path("status").asText()).isEqualTo("ACCEPTED");
+        assertThat(item.path("runnerId").asLong()).isEqualTo(runner.userId());
+        assertThat(item.path("taskTypeName").asText()).isEqualTo("取快递");
+        assertThat(item.path("publisherId").asLong()).isEqualTo(publisher.userId());
+        assertThat(item.path("reward").asDouble()).isEqualTo(15.50);
+        assertThat(item.path("pickupAddr").asText()).isEqualTo("菜鸟驿站A");
+        assertThat(item.path("deliveryAddr").asText()).isEqualTo("1号宿舍楼");
+        assertThat(item.path("expectTime").asText()).isNotBlank();
+        assertThat(item.path("publisherCreditScore").asInt()).isEqualTo(100);
+        assertThat(item.has("contact")).isFalse();
+        assertThat(item.has("remark")).isFalse();
+
+        // 接单后仍展示任务信息，但其他跑腿员不能再抢已接单任务
+        expectError(putJson("/api/order/" + orderId + "/grab", otherRunner.token(), null),
+                409, "手慢了已被抢");
+        assertThat(orderStatus(orderId)).isEqualTo("ACCEPTED");
+
+        expectOk(putJson("/api/order/" + orderId + "/deliver", runner.token(), null));
+        JsonNode deliveringHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", runner.token()));
+        assertThat(deliveringHall.path("list").get(0).path("status").asText()).isEqualTo("DELIVERING");
+
+        expectOk(putJson("/api/order/" + orderId + "/confirm", publisher.token(), null));
+        expectOk(putJson("/api/order/" + orderId + "/confirm", runner.token(), null));
+        JsonNode doneHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
+        assertThat(doneHall.path("list").get(0).path("status").asText()).isEqualTo("DONE");
+
+        long cancelledId = publishDefaultOrder(publisher.token()).path("id").asLong();
+        expectOk(putJson("/api/order/" + cancelledId + "/cancel", publisher.token(), null));
+        JsonNode afterCancelHall = expectOk(getJson("/api/order/hall?pageNum=1&pageSize=10", otherRunner.token()));
+        assertThat(afterCancelHall.path("total").asLong()).isEqualTo(1);
+        assertThat(afterCancelHall.path("list").get(0).path("id").asLong()).isEqualTo(orderId);
+    }
+
+    @Test
     @DisplayName("两个跑腿员并发抢同一订单时只有一个成功（乐观锁）")
     void concurrentGrabOnlyOneRunnerShouldSucceed() throws Exception {
         Session publisher = login("student", "student123");

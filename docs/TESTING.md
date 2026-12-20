@@ -1,14 +1,14 @@
 # 校园跑腿代取平台测试说明
 
-> 测试日期：2026-12-15（历史接口回归）；最近更新：2026-12-20（双方确认送达、仅发布方评价、信誉分规则、密码强度提示、滑动验证码、修改密码与注销账户，全量自动化回归 62/62 通过）。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT、Knife4j 5.0.0 + springdoc 2.10.2。
+> 测试日期：2026-12-15（历史接口回归）；最近更新：2026-12-20（任务大厅接单后保留任务信息、双方确认送达、仅发布方评价、信誉分规则、密码强度提示、滑动验证码、修改密码与注销账户，全量自动化回归 63/63 通过）。后端技术栈：JDK 21、Spring Boot 3.5.16、MyBatis、JWT、Knife4j 5.0.0 + springdoc 2.10.2。
 
 ## 1. 测试范围与结果摘要
 
 | 测试层次 | 范围 | 结果 |
 | --- | --- | --- |
-| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 34 个集成测试通过 |
+| JUnit + MockMvc 集成测试 | `backend/src/test/java/com/campus/runner/integration`，使用 H2 的 MySQL 兼容模式 | 35 个集成测试通过 |
 | 原有后端单元测试 | Result、PageResult、BizException、GlobalExceptionHandler、OrderStatus、JwtUtil、JwtInterceptor、Mapper XML | 28 个测试通过 |
-| 完整后端测试套件 | `mvn test` / `mvn clean package` | **62 个测试通过** |
+| 完整后端测试套件 | `mvn test` / `mvn clean package` | **63 个测试通过** |
 | 真实 MySQL 接口回归（2026-12-15 历史轮次） | 临时 MySQL 8 + Spring Boot JAR，接口级功能/手工回归 | 39 条用例：36 条通过，3 条失败并确认为潜在缺陷（旧规则记录） |
 
 本轮功能回归以真实 MySQL 上的 HTTP 接口测试为主；前端页面未进行浏览器人工点击回归（本轮未新增前端自动化测试）。
@@ -25,7 +25,9 @@
 >
 > 2026-12-20 补充：按新规则更新自动化回归——送达需发布方确认收货且跑腿员确认送达，评价仅由发布方对跑腿员发起，信誉分限制在 0～100，跑腿员低于 60 分停止抢单。`ReviewIntegrationTest` 覆盖单向评价、`DONE → REVIEWED`、信誉分上限和跑腿员评价被拒；`OrderIntegrationTest` 新增双确认送达用例；`CreditScoreIntegrationTest` 新增 59 分不能抢单、60 分可抢单用例。当时完整 `mvn test` 53/53 通过。
 >
-> 2026-12-20 账号安全补充：新增 `CaptchaIntegrationTest`（公开获取滑动验证码、图片 data URL、不泄露目标、必须通过一次性验证码才能注册）；扩展 `AuthIntegrationTest`（密码可重复但弱密码提示、强密码无警告、修改密码校验原密码并更新登录密码）；新增 `AccountDeletionIntegrationTest`（匿名化注销、旧 token 401、原用户名可重新注册、错误密码/缺少验证码、进行中订单 409、管理员禁止自助注销）。`OpenApiIntegrationTest` 现在断言 31 个业务接口，其中 `GET /api/captcha/slider` 为公开接口。完整 `mvn test` 现为 **62/62 通过**。第 3 节保留 2026-12-15 的历史手工回归表；涉及确认、评价、信誉分和账号安全的旧记录不再代表当前行为，相关新行为以第 2 节和 README 为准。
+> 2026-12-20 账号安全补充：新增 `CaptchaIntegrationTest`（公开获取滑动验证码、图片 data URL、不泄露目标、必须通过一次性验证码才能注册）；扩展 `AuthIntegrationTest`（密码可重复但弱密码提示、强密码无警告、修改密码校验原密码并更新登录密码）；新增 `AccountDeletionIntegrationTest`（匿名化注销、旧 token 401、原用户名可重新注册、错误密码/缺少验证码、进行中订单 409、管理员禁止自助注销）。`OpenApiIntegrationTest` 现在断言 31 个业务接口，其中 `GET /api/captcha/slider` 为公开接口。当时完整 `mvn test` 为 **62/62 通过**。第 3 节保留 2026-12-15 的历史手工回归表；涉及确认、评价、信誉分和账号安全的旧记录不再代表当前行为，相关新行为以第 2 节和 README 为准。
+>
+> 2026-12-20 任务大厅补充：接单后任务摘要仍保留在大厅列表，返回所有未取消且非当前用户发布的订单（PENDING/ACCEPTED/DELIVERING/DONE/REVIEWED）；只有 PENDING 可以抢单；双方确认送达规则保持不变。新增 `OrderIntegrationTest.acceptedOrderShouldRemainInHallWithTaskInfo`，完整 `mvn test` 现为 **63/63 通过**。
 
 ## 2. 后端 JUnit + MockMvc 集成测试
 
@@ -71,6 +73,7 @@ H2 已在 `pom.xml` 中以 `test` 作用域引入，不会进入生产 JAR。测
 | `OrderIntegrationTest` | `pendingOrderConfirmShouldBeRejected` | PENDING 直接 confirm 被状态机拒绝，订单和轨迹不变 |
 | `OrderIntegrationTest` | `deliveringOrderShouldRequireBothPartiesConfirmation` | 发布方确认收货、跑腿员确认送达均调用 confirm；单方确认保持 DELIVERING，双方都确认后变为 DONE；反向确认顺序也通过，重复确认返回 409 |
 | `OrderIntegrationTest` | `otherUserCannotCancelOrConfirmPublisherOrder` | 非发布者取消 PENDING、非参与者确认 DELIVERING 均返回 403 |
+| `OrderIntegrationTest` | `acceptedOrderShouldRemainInHallWithTaskInfo` | 抢单后任务摘要（任务类型、发布者、地址、赏金、期望时间、信誉分等）仍在大厅；其他跑腿员不能再次抢单；DELIVERING/DONE 后仍展示；CANCELLED 不展示；联系人/备注不泄露 |
 | `UploadIntegrationTest` | `uploadImageShouldStoreFileAndReturnAccessibleUrl` | 登录用户上传 PNG，返回 `/uploads/...` URL，文件保存在测试上传目录，静态资源可读取且内容一致 |
 | `UploadIntegrationTest` | `uploadWithoutTokenShouldReturnUnauthorized` | 未携带 token 上传图片返回 401 |
 | `UploadIntegrationTest` | `invalidMultipartShouldReturnBadRequest` | 非图片文件、缺少 `file` 字段均返回 400 统一响应 |
@@ -102,7 +105,7 @@ mvn test
 mvn -Dtest=AuthIntegrationTest,CaptchaIntegrationTest,AccountDeletionIntegrationTest,OrderIntegrationTest,ReviewIntegrationTest,UploadIntegrationTest,OrderTimeoutIntegrationTest,CreditScoreIntegrationTest,OpenApiIntegrationTest test
 ```
 
-当前 `mvn test` 已运行完整测试套件并全部通过（62/62）。
+当前 `mvn test` 已运行完整测试套件并全部通过（63/63）。
 
 ## 3. 功能/手工测试用例表（2026-12-15 历史接口回归）
 
